@@ -15,3 +15,6 @@ uploads/
 
 # WorkBuddy 内部数据
 .workbuddy/
+
+# 临时截图/校验产物
+.tmp-*
