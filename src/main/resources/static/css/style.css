@@ -87,18 +87,15 @@ html, body {
   text-decoration: none;
 }
 
-/* ===== 分类标签（横向滚动） ===== */
+/* ===== 分类标签（「全部」置前，自动适配宽度，超出收进下拉） ===== */
 .tabs {
   display: flex;
-  overflow-x: auto;
   background: var(--paper);
   border-bottom: 1px solid #d8d4c0;
   position: sticky;
   top: 0;
   z-index: 20;
-  scrollbar-width: none;
 }
-.tabs::-webkit-scrollbar { display: none; }
 .tab {
   flex: none;
   padding: 10px 14px 8px;
@@ -106,6 +103,11 @@ html, body {
   color: var(--text2);
   text-decoration: none;
   position: relative;
+  background: none;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
 }
 .tab.active { color: var(--red); font-weight: 700; }
 .tab.active::after {
@@ -116,6 +118,42 @@ html, body {
   width: 26px; height: 3px;
   background: linear-gradient(90deg, var(--red) 60%, var(--gold) 100%);
 }
+/* 「更多 ▾」按钮：固定在最右侧 */
+.tab.more-btn {
+  margin-left: auto;
+  color: var(--army);
+  font-size: 14px;
+  padding-left: 12px;
+  padding-right: 12px;
+  border-left: 1px solid #d8d4c0;
+  display: flex; align-items: center; gap: 2px;
+}
+.tab.more-btn.active { color: var(--red); }
+.tab.more-btn.open { background: #fff; }
+/* 下拉面板 */
+.more-panel {
+  position: absolute;
+  left: 0; right: 0;
+  top: 100%;
+  background: #fff;
+  border-top: 2px solid var(--gold);
+  border-bottom: 1px solid #d8d4c0;
+  display: none;
+  grid-template-columns: repeat(3, 1fr);
+  box-shadow: 0 8px 16px rgba(45, 55, 30, .18);
+}
+.more-panel.open { display: grid; }
+.more-panel a {
+  padding: 12px 6px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--text2);
+  text-decoration: none;
+  border-right: 1px solid #eee;
+  border-bottom: 1px solid #eee;
+}
+.more-panel a:nth-child(3n) { border-right: 0; }
+.more-panel a.active { color: var(--red); font-weight: 700; }
 
 /* ===== 焦点图 ===== */
 .featured { padding: 12px 12px 4px; background: var(--paper); }

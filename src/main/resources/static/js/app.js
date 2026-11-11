@@ -101,14 +101,72 @@
     });
   }
 
+  /* 分类标签：「全部」置最前，放得下的自动适配屏幕，放不下的收进「更多」下拉 */
   function renderTabs(cats) {
+    var all = ['全部'].concat(cats || []);
+    var W = $tabs.clientWidth || 375;
+
+    // 估算每个标签宽度（中文字符约 16px + 左右内边距）
+    function w(c) { return c.length * 16 + 28; }
+
+    var total = 0;
+    all.forEach(function (c) { total += w(c); });
+
+    var MORE_W = 64; // 「更多 ▾」按钮预留宽度
+    var shown = [], hidden = [];
+
+    if (total <= W) {
+      shown = all;
+    } else {
+      var used = 0;
+      for (var i = 0; i < all.length; i++) {
+        var c = all[i];
+        // 至少保证「全部」+ 一个分类可见
+        if (used + w(c) + MORE_W <= W || shown.length < 2) {
+          shown.push(c);
+          used += w(c);
+        } else {
+          hidden.push(c);
+        }
+      }
+    }
+
     var html = '';
-    cats.forEach(function (c) {
+    shown.forEach(function (c) {
       var cls = c === state.category ? 'tab active' : 'tab';
       html += '<a class="' + cls + '" href="/?category=' + encodeURIComponent(c) + '">' + esc(c) + '</a>';
     });
-    html += '<a class="tab" href="/?category=全部">全部</a>';
+
+    if (hidden.length) {
+      var mActive = hidden.indexOf(state.category) > -1;
+      html += '<button class="tab more-btn' + (mActive ? ' active' : '') + '" id="moreBtn" type="button">更多 ▾</button>';
+    }
     $tabs.innerHTML = html;
+
+    if (hidden.length) {
+      var panel = document.createElement('div');
+      panel.className = 'more-panel';
+      var ph = '';
+      hidden.forEach(function (c) {
+        var cls = c === state.category ? 'active' : '';
+        ph += '<a class="' + cls + '" href="/?category=' + encodeURIComponent(c) + '">' + esc(c) + '</a>';
+      });
+      panel.innerHTML = ph;
+      $tabs.appendChild(panel);
+
+      document.getElementById('moreBtn').addEventListener('click', function (e) {
+        e.stopPropagation();
+        panel.classList.toggle('open');
+        this.classList.toggle('open');
+      });
+      document.addEventListener('click', function (e) {
+        if (!e.target.closest('.tabs')) {
+          panel.classList.remove('open');
+          var btn = document.getElementById('moreBtn');
+          if (btn) btn.classList.remove('open');
+        }
+      });
+    }
   }
 
   // 初始化
