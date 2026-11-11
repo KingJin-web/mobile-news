@@ -106,27 +106,33 @@
     var all = ['全部'].concat(cats || []);
     var W = $tabs.clientWidth || 375;
 
-    // 估算每个标签宽度（中文字符约 16px + 左右内边距）
-    function w(c) { return c.length * 16 + 28; }
+    // 第一步：全部渲染一遍，实测每个标签的真实宽度（避免估算误差撑破布局）
+    var probe = '';
+    all.forEach(function (c) {
+      probe += '<a class="tab tab-probe" href="#">' + esc(c) + '</a>';
+    });
+    probe += '<button class="tab more-btn tab-probe" type="button">更多 ▾</button>';
+    $tabs.innerHTML = probe;
 
-    var total = 0;
-    all.forEach(function (c) { total += w(c); });
+    var nodes = $tabs.querySelectorAll('.tab-probe');
+    var widths = [], total = 0, moreW = 0;
+    for (var i = 0; i < nodes.length; i++) {
+      var w = nodes[i].offsetWidth;
+      if (i < all.length) { widths.push(w); total += w; } else { moreW = w; }
+    }
 
-    var MORE_W = 64; // 「更多 ▾」按钮预留宽度
     var shown = [], hidden = [];
-
     if (total <= W) {
       shown = all;
     } else {
       var used = 0;
-      for (var i = 0; i < all.length; i++) {
-        var c = all[i];
+      for (var j = 0; j < all.length; j++) {
         // 至少保证「全部」+ 一个分类可见
-        if (used + w(c) + MORE_W <= W || shown.length < 2) {
-          shown.push(c);
-          used += w(c);
+        if (used + widths[j] + moreW <= W || shown.length < 2) {
+          shown.push(all[j]);
+          used += widths[j];
         } else {
-          hidden.push(c);
+          hidden.push(all[j]);
         }
       }
     }
@@ -145,8 +151,7 @@
 
     if (hidden.length) {
       var panel = document.createElement('div');
-      panel.className = 'more-panel';
-      var ph = '';
+      panel.className = 'more-panel';      var ph = '';
       hidden.forEach(function (c) {
         var cls = c === state.category ? 'active' : '';
         ph += '<a class="' + cls + '" href="/?category=' + encodeURIComponent(c) + '">' + esc(c) + '</a>';
@@ -167,17 +172,23 @@
         }
       });
     }
+
   }
 
-  // 初始化
-  fetch('/api/categories').then(function (r) { return r.json(); }).then(function (cats) {
-    renderTabs(cats && cats.length ? cats : ['人民日报']);
-    if (cats && cats.indexOf(state.category) === -1) state.category = '人民日报';
+  // 初始化：先渲染标签，再加载列表（避免「全部」被错误重置为第一个分类）
+  var ready = fetch('/api/categories').then(function (r) { return r.json(); }).then(function (cats) {
+    var list = (cats && cats.length) ? cats : ['人民日报'];
+    renderTabs(list);
+    // 「全部」是合法分类，只有真正的非法分类才回退到第一个
+    if (state.category !== '全部' && list.indexOf(state.category) === -1) {
+      state.category = list[0];
+    }
+    state.tabsReady = true;
   }).catch(function () {
     renderTabs(['人民日报']);
   });
 
-  load(true);
+  ready.then(function () { load(true); });
 
   $more.addEventListener('click', function () { load(false); });
   window.addEventListener('scroll', function () {

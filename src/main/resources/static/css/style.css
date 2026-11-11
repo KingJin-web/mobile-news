@@ -29,6 +29,7 @@ html, body {
   margin: 0 auto;
   background: var(--paper);
   position: relative;
+  overflow-x: clip; /* 只裁剪横向溢出，不创建滚动容器，避免破坏标签栏吸顶 */
 }
 @media (min-width: 560px) {
   #phone {
@@ -90,11 +91,14 @@ html, body {
 /* ===== 分类标签（「全部」置前，自动适配宽度，超出收进下拉） ===== */
 .tabs {
   display: flex;
+  width: 100%;
+  min-width: 0;
   background: var(--paper);
   border-bottom: 1px solid #d8d4c0;
   position: sticky;
   top: 0;
   z-index: 20;
+  box-shadow: 0 2px 6px rgba(45, 55, 30, .08);
 }
 .tab {
   flex: none;
@@ -192,7 +196,7 @@ html, body {
   letter-spacing: 1px;
 }
 .tag-top::before { content: "★ "; color: var(--gold-light); }
-.top-item .t { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.5; }
+.top-item .t { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.5; min-width: 0; }
 
 /* ===== 新闻列表 ===== */
 .news-list { background: var(--paper); }
