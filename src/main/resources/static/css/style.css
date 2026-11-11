@@ -234,31 +234,6 @@ html, body {
   background: var(--paper);
 }
 
-/* ===== 底部导航（军绿底 + 鎏金激活） ===== */
-.bottom-nav {
-  position: fixed;
-  left: 50%; transform: translateX(-50%);
-  bottom: 0;
-  width: 100%;
-  max-width: 420px;
-  background: var(--army-dark);
-  border-top: 2px solid var(--gold);
-  display: flex;
-  z-index: 25;
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.bottom-nav a {
-  flex: 1;
-  text-align: center;
-  padding: 7px 0 6px;
-  text-decoration: none;
-  color: #aeb79d;
-  font-size: 11px;
-}
-.bottom-nav a .ico { font-size: 20px; display: block; line-height: 1.2; }
-.bottom-nav a.active { color: var(--gold-light); font-weight: 600; }
-.bottom-nav a.active .ico { filter: drop-shadow(0 0 3px rgba(201,162,39,.6)); }
-
 /* ===== 详情页 ===== */
 .detail-topbar {
   background: linear-gradient(180deg, var(--army) 0%, var(--army-dark) 100%);
@@ -292,7 +267,7 @@ html, body {
 .detail-content p { font-size: 17px; line-height: 1.9; margin-bottom: 18px; text-align: justify; }
 
 /* ===== 表单（上传/发布页） ===== */
-.form-page { padding: 16px 16px 90px; background: var(--paper); min-height: 100vh; }
+.form-page { padding: 16px 16px 40px; background: var(--paper); min-height: 100vh; }
 .form-page .hint { font-size: 13px; color: var(--text3); margin: 6px 0 16px; }
 .f-group { margin-bottom: 16px; }
 .f-group label { display: block; font-size: 14px; color: var(--army); font-weight: 600; margin-bottom: 6px; }
