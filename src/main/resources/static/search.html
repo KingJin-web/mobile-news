@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>搜索 - 掌上新闻</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="phone">
+  <header class="detail-topbar">
+    <a class="back" href="/">‹</a>
+    <span class="t">搜索新闻</span>
+  </header>
+
+  <div class="form-page">
+    <div class="f-group">
+      <input type="text" id="kw" placeholder="输入关键词，回车搜索">
+    </div>
+    <div class="news-list" id="result"></div>
+    <div class="load-more" id="tip">输入关键词开始搜索</div>
+  </div>
+</div>
+<script>
+(function () {
+  var kw = document.getElementById('kw');
+  var result = document.getElementById('result');
+  var tip = document.getElementById('tip');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  kw.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var q = kw.value.trim();
+    if (!q) return;
+    tip.textContent = '搜索中…';
+    fetch('/api/news?category=全部&size=100&page=1').then(function (r) { return r.json(); })
+      .then(function (data) {
+        var list = (data.list || []).filter(function (n) {
+          return n.title.indexOf(q) > -1 || (n.content || '').indexOf(q) > -1;
+        });
+        if (!list.length) { tip.textContent = '未找到包含「' + q + '」的新闻'; return; }
+        tip.textContent = '共找到 ' + list.length + ' 条结果';
+        var html = '';
+        list.forEach(function (n) {
+          var img = n.coverUrl ? '<img class="thumb" src="' + esc(n.coverUrl) + '" alt="">' : '';
+          html += '<div class="news-item' + (n.coverUrl ? '' : ' no-pic') + '">' +
+            '<a href="/detail.html?id=' + n.id + '"><div class="info">' +
+            '<div class="title">' + esc(n.title) + '</div>' +
+            '<div class="meta"><span class="cat">' + esc(n.category) + '</span>' +
+            esc(n.author || '') + '</div></div>' + img + '</a></div>';
+        });
+        result.innerHTML = html;
+      });
+  });
+})();
+</script>
+</body>
+</html>

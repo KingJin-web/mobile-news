@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>掌上新闻 · 后台管理系统</title>
+<style>
+  :root {
+    --red: #c80000;
+    --red-dark: #9e0000;
+    --bg: #f1efe4;
+    --panel: #ffffff;
+    --border: #e5e7eb;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --green: #2c7a3a;
+    --blue: #2563eb;
+    --amber: #d97706;
+    --army: #2c4426;
+    --army-dark: #1d3018;
+    --gold: #c9a227;
+    --gold-light: #e8d489;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  a { color: inherit; text-decoration: none; }
+
+  .layout { display: flex; min-height: 100vh; }
+
+  /* 侧边栏 */
+  .sidebar { width: 210px; background: linear-gradient(180deg, var(--army) 0%, var(--army-dark) 100%); color: #cfc9b2; flex-shrink: 0; display: flex; flex-direction: column; }
+  .sidebar .logo { padding: 20px 18px; font-size: 17px; font-weight: 700; color: #f5f3e6; letter-spacing: 2px; border-bottom: 1px solid rgba(201,162,39,.35); }
+  .sidebar .logo::before { content: "★ "; color: var(--gold-light); }
+  .sidebar .logo small { display: block; font-size: 11px; font-weight: 400; color: var(--gold-light); letter-spacing: 1px; margin-top: 3px; }
+  .nav { padding: 12px 0; flex: 1; }
+  .nav a { display: flex; align-items: center; gap: 9px; padding: 11px 18px; color: #cfc9b2; cursor: pointer; border-left: 3px solid transparent; }
+  .nav a:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .nav a.active { background: rgba(200,0,0,.22); color: #fff; border-left-color: var(--gold); }
+  .nav a .ic { width: 18px; text-align: center; }
+  .sidebar .foot { padding: 14px 18px; font-size: 12px; color: #9aa385; border-top: 1px solid rgba(201,162,39,.35); }
+  .sidebar .foot a { color: #cfc9b2; }
+
+  /* 主区域 */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+  .topbar h1 { font-size: 16px; font-weight: 600; }
+  .topbar .links a { margin-left: 16px; color: var(--muted); font-size: 13px; }
+  .topbar .links a:hover { color: var(--red); }
+  .content { padding: 22px 24px 40px; }
+
+  .page { display: none; }
+  .page.show { display: block; }
+
+  /* 看板卡片 */
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .card .label { font-size: 13px; color: var(--muted); }
+  .card .num { font-size: 30px; font-weight: 700; margin-top: 8px; }
+  .card .sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .card.c-red .num { color: var(--red); }
+  .card.c-blue .num { color: var(--blue); }
+  .card.c-green .num { color: var(--green); }
+  .card.c-amber .num { color: var(--amber); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .panel h3 { font-size: 14px; font-weight: 600; margin-bottom: 14px; display: flex; justify-content: space-between; }
+  .panel h3 .more { font-size: 12px; color: var(--muted); font-weight: 400; cursor: pointer; }
+  .panel h3 .more:hover { color: var(--red); }
+
+  /* 条形图 */
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12.5px; }
+  .bar-row .bk { width: 56px; color: var(--muted); flex-shrink: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .bar-row .track { flex: 1; background: #f1f2f4; border-radius: 4px; height: 16px; overflow: hidden; }
+  .bar-row .fill { height: 100%; background: linear-gradient(90deg, #f0836e, var(--red)); border-radius: 4px; min-width: 2px; }
+  .bar-row .val { width: 70px; text-align: right; color: var(--muted); flex-shrink: 0; }
+
+  .trend { display: flex; align-items: flex-end; gap: 8px; height: 130px; padding-top: 8px; }
+  .trend .col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+  .trend .col .b { width: 60%; max-width: 42px; background: linear-gradient(180deg, #f0836e, var(--red)); border-radius: 4px 4px 0 0; min-height: 3px; position: relative; }
+  .trend .col .b span { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
+  .trend .col .d { font-size: 11px; color: var(--muted); }
+
+  .mini-list .row { padding: 9px 0; border-bottom: 1px dashed var(--border); font-size: 13px; display: flex; justify-content: space-between; gap: 10px; }
+  .mini-list .row:last-child { border-bottom: 0; }
+  .mini-list .row .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mini-list .row .t a:hover { color: var(--red); }
+  .mini-list .row .v { color: var(--muted); flex-shrink: 0; }
+
+  /* 工具条与表格 */
+  .toolbar { display: flex; gap: 10px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; }
+  .toolbar input[type=text], .toolbar select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; background: #fff; outline: none; }
+  .toolbar input[type=text] { width: 240px; }
+  .toolbar input:focus, .toolbar select:focus { border-color: var(--red); }
+  .btn { display: inline-block; padding: 8px 16px; border: 0; border-radius: 6px; background: var(--red); color: #fff; font-size: 13px; cursor: pointer; }
+  .btn:hover { background: var(--red-dark); }
+  .btn.ghost { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn.ghost:hover { border-color: var(--red); color: var(--red); }
+  .spacer { flex: 1; }
+  .total-hint { color: var(--muted); font-size: 13px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  th, td { padding: 11px 12px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--border); }
+  th { background: #f9fafb; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  tr:hover td { background: #fafafa; }
+  td .title-cell { max-width: 380px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  td .title-cell a:hover { color: var(--red); }
+  .cover-thumb { width: 56px; height: 38px; object-fit: cover; border-radius: 4px; display: block; background: #eee; }
+  .no-cover { width: 56px; height: 38px; border-radius: 4px; background: #f1f2f4; color: #c0c4cc; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+  .tag.cat { background: #eef2ff; color: var(--blue); }
+  .tag.top { background: #fdecec; color: var(--red); }
+  .op { white-space: nowrap; }
+  .op a { color: var(--blue); cursor: pointer; margin-right: 10px; font-size: 12.5px; }
+  .op a:hover { text-decoration: underline; }
+  .op a.danger { color: var(--red); }
+
+  .pager { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .pager button { padding: 6px 12px; border: 1px solid var(--border); background: #fff; border-radius: 5px; cursor: pointer; font-size: 13px; }
+  .pager button:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+  .pager button:disabled { opacity: .45; cursor: default; }
+
+  /* 表单 */
+  .form-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px; max-width: 720px; }
+  .form-panel .field { margin-bottom: 16px; }
+  .form-panel label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .form-panel label .req { color: var(--red); }
+  .form-panel input[type=text], .form-panel select, .form-panel textarea {
+    width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-family: inherit; outline: none;
+  }
+  .form-panel input:focus, .form-panel select:focus, .form-panel textarea:focus { border-color: var(--red); }
+  .form-panel textarea { min-height: 180px; resize: vertical; line-height: 1.7; }
+  .form-panel .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .check { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+  .hint-text { font-size: 12px; color: var(--muted); margin-top: 5px; }
+  .cur-cover { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .cur-cover img { height: 46px; border-radius: 5px; }
+
+  /* 弹窗 */
+  .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-start; justify-content: center; z-index: 50; padding: 40px 16px; overflow-y: auto; }
+  .modal-mask.show { display: flex; }
+  .modal { background: #fff; border-radius: 12px; width: 720px; max-width: 96vw; padding: 22px 24px; }
+  .modal h3 { font-size: 15px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+  .modal h3 .x { cursor: pointer; color: var(--muted); font-size: 20px; line-height: 1; }
+  .modal h3 .x:hover { color: var(--red); }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(30,30,47,.92); color: #fff; padding: 10px 22px; border-radius: 8px; font-size: 13px; display: none; z-index: 99; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+
+  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, 1fr); } .grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="logo">掌上新闻<small>后台管理系统</small></div>
+    <nav class="nav">
+      <a data-page="dashboard" class="active"><span class="ic">▤</span>数据看板</a>
+      <a data-page="news"><span class="ic">▦</span>新闻管理</a>
+      <a data-page="publish"><span class="ic">✎</span>发布新闻</a>
+    </nav>
+    <div class="foot"><a href="/" target="_blank">‹ 返回手机版前台</a></div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <h1 id="pageTitle">数据看板</h1>
+      <div class="links">
+        <a href="/" target="_blank">前台首页</a>
+        <a href="/upload.html" target="_blank">手机发布页</a>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- 数据看板 -->
+      <div class="page show" id="page-dashboard">
+        <div class="cards">
+          <div class="card c-red"><div class="label">新闻总数</div><div class="num" id="stTotal">-</div><div class="sub" id="stToday"></div></div>
+          <div class="card c-blue"><div class="label">总阅读量</div><div class="num" id="stViews">-</div><div class="sub">所有新闻累计浏览</div></div>
+          <div class="card c-amber"><div class="label">头条新闻</div><div class="num" id="stTop">-</div><div class="sub">当前置顶条数</div></div>
+          <div class="card c-green"><div class="label">图文新闻</div><div class="num" id="stCover">-</div><div class="sub" id="stCat"></div></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <h3>近 7 天发布趋势</h3>
+            <div class="trend" id="trend"></div>
+          </div>
+          <div class="panel">
+            <h3>分类分布</h3>
+            <div id="catBars"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <h3>阅读量 Top 5 <span class="more" data-goto="news">更多 ›</span></h3>
+            <div class="mini-list" id="topList"></div>
+          </div>
+          <div class="panel">
+            <h3>最新发布 <span class="more" data-goto="news">更多 ›</span></h3>
+            <div class="mini-list" id="latestList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 新闻管理 -->
+      <div class="page" id="page-news">
+        <div class="toolbar">
+          <input type="text" id="kw" placeholder="搜索标题 / 正文 / 来源，回车查询">
+          <select id="catSel"><option value="全部">全部分类</option></select>
+          <button class="btn" id="btnSearch">查询</button>
+          <button class="btn ghost" id="btnReset">重置</button>
+          <span class="spacer"></span>
+          <span class="total-hint" id="totalHint"></span>
+          <button class="btn" data-goto="publish">+ 发布新闻</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th style="width:64px">ID</th><th style="width:70px">封面</th><th>标题</th>
+                <th style="width:80px">分类</th><th style="width:110px">来源</th>
+                <th style="width:80px">阅读量</th><th style="width:150px">发布时间</th><th style="width:150px">操作</th></tr>
+          </thead>
+          <tbody id="newsBody"></tbody>
+        </table>
+        <div class="empty" id="newsEmpty" style="display:none">没有符合条件的新闻</div>
+        <div class="pager">
+          <button id="prevPage">上一页</button>
+          <span id="pageInfo">第 1 页</span>
+          <button id="nextPage">下一页</button>
+        </div>
+      </div>
+
+      <!-- 发布新闻 -->
+      <div class="page" id="page-publish">
+        <div class="form-panel">
+          <form id="pubForm" enctype="multipart/form-data">
+            <div class="field">
+              <label>标题 <span class="req">*</span></label>
+              <input type="text" name="title" id="pubTitle" maxlength="100" placeholder="请输入新闻标题" required>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label>分类</label>
+                <select name="category" id="pubCat"></select>
+                <div class="hint-text">也可以直接在下方输入新分类名</div>
+              </div>
+              <div class="field">
+                <label>新分类（可选）</label>
+                <input type="text" id="pubCatNew" maxlength="12" placeholder="填写后优先使用该分类">
+              </div>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label>来源 / 作者</label>
+                <input type="text" name="author" id="pubAuthor" maxlength="30" placeholder="默认为：本站编辑">
+              </div>
+              <div class="field">
+                <label>封面图（可选）</label>
+                <input type="file" id="pubCover" accept="image/*">
+              </div>
+            </div>
+            <div class="field">
+              <label>正文</label>
+              <textarea name="content" id="pubContent" placeholder="请输入正文，段落之间空一行"></textarea>
+            </div>
+            <div class="field">
+              <label class="check"><input type="checkbox" id="pubTop"> 设为头条（前台置顶展示）</label>
+            </div>
+            <button class="btn" type="submit">发布</button>
+          </form>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal-mask" id="editMask">
+  <div class="modal">
+    <h3>编辑新闻 <span class="x" id="editClose">×</span></h3>
+    <form id="editForm" enctype="multipart/form-data">
+      <div class="form-panel" style="border:0;padding:0;max-width:none">
+        <div class="field">
+          <label>标题 <span class="req">*</span></label>
+          <input type="text" id="edTitle" maxlength="100" required>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>分类</label>
+            <select id="edCat"></select>
+          </div>
+          <div class="field">
+            <label>来源 / 作者</label>
+            <input type="text" id="edAuthor" maxlength="30">
+          </div>
+        </div>
+        <div class="field">
+          <label>正文</label>
+          <textarea id="edContent"></textarea>
+        </div>
+        <div class="field">
+          <label>封面图（不选择则保留原封面）</label>
+          <input type="file" id="edCover" accept="image/*">
+          <div class="cur-cover" id="edCurCover" style="display:none">
+            <img id="edCurImg" alt="当前封面"><span class="hint-text">当前封面</span>
+          </div>
+        </div>
+        <div class="field">
+          <label class="check"><input type="checkbox" id="edTop"> 设为头条</label>
+        </div>
+      </div>
+      <div class="foot">
+        <button type="button" class="btn ghost" id="editCancel">取消</button>
+        <button type="submit" class="btn">保存修改</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var PAGE_SIZE = 10;
+  var state = { page: 1, total: 0, keyword: '', category: '全部' };
+  var editingId = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.style.display = 'block';
+    setTimeout(function () { t.style.display = 'none'; }, 2200);
+  }
+  function fmt(dt) { return dt || ''; }
+
+  /* ---------- 页面切换 ---------- */
+  var titles = { dashboard: '数据看板', news: '新闻管理', publish: '发布新闻' };
+  function showPage(name) {
+    document.querySelectorAll('.page').forEach(function (p) { p.classList.remove('show'); });
+    $('page-' + name).classList.add('show');
+    document.querySelectorAll('.nav a').forEach(function (a) {
+      a.classList.toggle('active', a.dataset.page === name);
+    });
+    $('pageTitle').textContent = titles[name];
+    if (name === 'dashboard') loadStats();
+    if (name === 'news') loadNews(1);
+    if (name === 'publish') loadCategories();
+  }
+  document.querySelectorAll('.nav a').forEach(function (a) {
+    a.addEventListener('click', function () { showPage(a.dataset.page); });
+  });
+  document.querySelectorAll('[data-goto]').forEach(function (el) {
+    el.addEventListener('click', function () { showPage(el.dataset.goto); });
+  });
+
+  /* ---------- 数据看板 ---------- */
+  function loadStats() {
+    fetch('/api/stats').then(function (r) { return r.json(); }).then(function (s) {
+      $('stTotal').textContent = s.totalNews;
+      $('stToday').textContent = '今日新增 ' + s.todayCount + ' 条';
+      $('stViews').textContent = s.totalViews;
+      $('stTop').textContent = s.topCount;
+      $('stCover').textContent = s.withCover;
+      $('stCat').textContent = '共 ' + s.categoryCount + ' 个分类';
+
+      // 发布趋势：补齐缺失日期
+      var days = [];
+      for (var i = 6; i >= 0; i--) {
+        var d = new Date(); d.setDate(d.getDate() - i);
+        var key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        days.push({ date: key, count: 0 });
+      }
+      (s.publishTrend || []).forEach(function (t) {
+        var hit = days.filter(function (d) { return d.date === t.date; })[0];
+        if (hit) hit.count = t.count;
+      });
+      var maxT = Math.max.apply(null, days.map(function (d) { return d.count; }).concat([1]));
+      $('trend').innerHTML = days.map(function (d) {
+        var h = Math.round(d.count / maxT * 100);
+        return '<div class="col"><div class="b" style="height:' + Math.max(h, 3) + '%"><span>' + d.count + '</span></div>' +
+          '<div class="d">' + d.date.slice(5) + '</div></div>';
+      }).join('');
+
+      // 分类分布
+      var cats = s.categoryStats || [];
+      var maxC = Math.max.apply(null, cats.map(function (c) { return c.count; }).concat([1]));
+      $('catBars').innerHTML = cats.map(function (c) {
+        return '<div class="bar-row"><span class="bk">' + esc(c.category) + '</span>' +
+          '<div class="track"><div class="fill" style="width:' + Math.round(c.count / maxC * 100) + '%"></div></div>' +
+          '<span class="val">' + c.count + ' 条 / ' + c.views + ' 阅</span></div>';
+      }).join('') || '<div class="empty">暂无数据</div>';
+
+      $('topList').innerHTML = (s.topViewed || []).map(function (n) {
+        return '<div class="row"><span class="t"><a href="/detail.html?id=' + n.id + '" target="_blank">' + esc(n.title) + '</a></span>' +
+          '<span class="v">' + n.views + ' 阅</span></div>';
+      }).join('') || '<div class="empty">暂无数据</div>';
+
+      $('latestList').innerHTML = (s.latest || []).map(function (n) {
+        return '<div class="row"><span class="t">' + (n.isTop ? '<span class="tag top">头条</span> ' : '') +
+          '<a href="/detail.html?id=' + n.id + '" target="_blank">' + esc(n.title) + '</a></span>' +
+          '<span class="v">' + esc(fmt(n.createdAt)) + '</span></div>';
+      }).join('') || '<div class="empty">暂无数据</div>';
+    });
+  }
+
+  /* ---------- 分类下拉 ---------- */
+  function loadCategories() {
+    return fetch('/api/categories').then(function (r) { return r.json(); }).then(function (cats) {
+      var selHtml = '';
+      (cats || []).forEach(function (c) { selHtml += '<option value="' + esc(c) + '">' + esc(c) + '</option>'; });
+      $('pubCat').innerHTML = selHtml || '<option value="人民日报">人民日报</option>';
+      $('edCat').innerHTML = selHtml || '<option value="人民日报">人民日报</option>';
+      $('catSel').innerHTML = '<option value="全部">全部分类</option>' + selHtml;
+      $('catSel').value = state.category;
+    });
+  }
+
+  /* ---------- 新闻管理 ---------- */
+  function loadNews(page) {
+    state.page = page || 1;
+    var url = '/api/news?page=' + state.page + '&size=' + PAGE_SIZE +
+      '&category=' + encodeURIComponent(state.category) +
+      '&keyword=' + encodeURIComponent(state.keyword);
+    fetch(url).then(function (r) { return r.json(); }).then(function (data) {
+      var list = data.list || [];
+      state.total = data.total || 0;
+      var pages = Math.max(1, Math.ceil(state.total / PAGE_SIZE));
+      if (state.page > pages) { loadNews(pages); return; }
+
+      $('totalHint').textContent = '共 ' + state.total + ' 条';
+      $('newsEmpty').style.display = list.length ? 'none' : '';
+      $('newsBody').innerHTML = list.map(function (n) {
+        var cover = n.coverUrl
+          ? '<img class="cover-thumb" src="' + esc(n.coverUrl) + '" alt="">'
+          : '<div class="no-cover">无图</div>';
+        return '<tr>' +
+          '<td>' + n.id + '</td>' +
+          '<td>' + cover + '</td>' +
+          '<td><div class="title-cell">' + (n.isTop ? '<span class="tag top">头条</span> ' : '') +
+            '<a href="/detail.html?id=' + n.id + '" target="_blank">' + esc(n.title) + '</a></div></td>' +
+          '<td><span class="tag cat">' + esc(n.category) + '</span></td>' +
+          '<td>' + esc(n.author || '') + '</td>' +
+          '<td>' + (n.views || 0) + '</td>' +
+          '<td>' + esc(fmt(n.createdAt)) + '</td>' +
+          '<td class="op">' +
+            '<a data-op="edit" data-id="' + n.id + '">编辑</a>' +
+            '<a data-op="top" data-id="' + n.id + '" data-top="' + (n.isTop ? 0 : 1) + '">' + (n.isTop ? '取消头条' : '设头条') + '</a>' +
+            '<a data-op="del" data-id="' + n.id + '" class="danger">删除</a>' +
+          '</td></tr>';
+      }).join('');
+
+      $('pageInfo').textContent = '第 ' + state.page + ' / ' + pages + ' 页';
+      $('prevPage').disabled = state.page <= 1;
+      $('nextPage').disabled = state.page >= pages;
+    });
+  }
+
+  $('btnSearch').addEventListener('click', function () {
+    state.keyword = $('kw').value.trim();
+    state.category = $('catSel').value;
+    loadNews(1);
+  });
+  $('kw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnSearch').click(); });
+  $('btnReset').addEventListener('click', function () {
+    $('kw').value = ''; $('catSel').value = '全部';
+    state.keyword = ''; state.category = '全部';
+    loadNews(1);
+  });
+  $('prevPage').addEventListener('click', function () { loadNews(state.page - 1); });
+  $('nextPage').addEventListener('click', function () { loadNews(state.page + 1); });
+
+  $('newsBody').addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-op]');
+    if (!a) return;
+    var id = a.dataset.id;
+    if (a.dataset.op === 'del') {
+      if (!confirm('确定删除这条新闻吗？删除后不可恢复。')) return;
+      fetch('/api/news/' + id, { method: 'DELETE' }).then(function (r) {
+        if (r.ok) { toast('已删除'); loadNews(state.page); }
+      });
+    } else if (a.dataset.op === 'top') {
+      fetch('/api/news/' + id + '/top?isTop=' + a.dataset.top, { method: 'PUT' }).then(function (r) {
+        if (r.ok) { toast(a.dataset.top === '1' ? '已设为头条' : '已取消头条'); loadNews(state.page); }
+      });
+    } else if (a.dataset.op === 'edit') {
+      openEdit(id);
+    }
+  });
+
+  /* ---------- 编辑 ---------- */
+  function openEdit(id) {
+    // 详情接口会自增阅读量，管理端用当前列表数据填充即可
+    fetch('/api/news?keyword=&category=全部&page=1&size=200').then(function (r) { return r.json(); }).then(function (data) {
+      var n = (data.list || []).filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!n) { toast('未找到该新闻'); return; }
+      editingId = id;
+      $('edTitle').value = n.title || '';
+      $('edAuthor').value = n.author || '';
+      $('edContent').value = n.content || '';
+      $('edTop').checked = !!n.isTop;
+      $('edCover').value = '';
+      loadCategories().then(function () {
+        var sel = $('edCat');
+        if (sel.querySelector('option[value="' + CSS.escape(n.category || '') + '"]') == null && n.category) {
+          var op = document.createElement('option');
+          op.value = n.category; op.textContent = n.category;
+          sel.appendChild(op);
+        }
+        sel.value = n.category || '人民日报';
+      });
+      if (n.coverUrl) {
+        $('edCurCover').style.display = '';
+        $('edCurImg').src = n.coverUrl;
+      } else {
+        $('edCurCover').style.display = 'none';
+      }
+      $('editMask').classList.add('show');
+    });
+  }
+  function closeEdit() { $('editMask').classList.remove('show'); editingId = null; }
+  $('editClose').addEventListener('click', closeEdit);
+  $('editCancel').addEventListener('click', closeEdit);
+
+  $('editForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!editingId) return;
+    var fd = new FormData();
+    fd.append('title', $('edTitle').value.trim());
+    fd.append('category', $('edCat').value);
+    fd.append('author', $('edAuthor').value.trim());
+    fd.append('content', $('edContent').value);
+    fd.append('isTop', $('edTop').checked ? 1 : 0);
+    var f = $('edCover').files[0];
+    if (f) fd.append('cover', f);
+    fetch('/api/news/' + editingId, { method: 'PUT', body: fd }).then(function (r) {
+      if (r.ok) { toast('保存成功'); closeEdit(); loadNews(state.page); }
+      else { toast('保存失败'); }
+    });
+  });
+
+  /* ---------- 发布 ---------- */
+  $('pubForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var title = $('pubTitle').value.trim();
+    if (!title) { toast('请填写标题'); return; }
+    var fd = new FormData();
+    fd.append('title', title);
+    fd.append('category', $('pubCatNew').value.trim() || $('pubCat').value || '人民日报');
+    fd.append('author', $('pubAuthor').value.trim() || '本站编辑');
+    fd.append('content', $('pubContent').value);
+    fd.append('isTop', $('pubTop').checked ? 1 : 0);
+    var f = $('pubCover').files[0];
+    if (f) fd.append('cover', f);
+    fetch('/api/news', { method: 'POST', body: fd }).then(function (r) {
+      if (r.ok) {
+        toast('发布成功');
+        $('pubForm').reset();
+        loadCategories();
+      } else { toast('发布失败'); }
+    });
+  });
+
+  /* ---------- 初始化 ---------- */
+  loadCategories();
+  loadStats();
+})();
+</script>
+</body>
+</html>

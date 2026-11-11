@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>新闻详情 - 掌上新闻</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="phone">
+  <header class="detail-topbar">
+    <a class="back" href="/" id="backBtn">‹</a>
+    <span class="t">正文</span>
+  </header>
+
+  <article class="detail-body">
+    <h1 id="dTitle">加载中…</h1>
+    <div class="detail-meta">
+      <span id="dAuthor"></span>
+      <span id="dTime"></span>
+      <span id="dViews"></span>
+    </div>
+    <img class="detail-cover" id="dCover" style="display:none" alt="">
+    <div class="detail-content" id="dContent"></div>
+  </article>
+</div>
+<script>
+(function () {
+  var id = new URLSearchParams(location.search).get('id');
+  if (!id) { location.href = '/'; return; }
+
+  document.getElementById('backBtn').href = document.referrer && document.referrer.indexOf('/?') > -1
+    ? document.referrer : '/';
+
+  fetch('/api/news/' + id).then(function (r) {
+    if (!r.ok) throw new Error('not found');
+    return r.json();
+  }).then(function (n) {
+    document.title = n.title + ' - 掌上新闻';
+    document.getElementById('dTitle').textContent = n.title;
+    document.getElementById('dAuthor').textContent = n.author || '本站编辑';
+    document.getElementById('dTime').textContent = (n.createdAt || '');
+    document.getElementById('dViews').textContent = (n.views || 0) + ' 次阅读';
+    if (n.coverUrl) {
+      var img = document.getElementById('dCover');
+      img.src = n.coverUrl;
+      img.style.display = '';
+    }
+    var box = document.getElementById('dContent');
+    var paras = (n.content || '').split(/\n+/).filter(function (p) { return p.trim(); });
+    box.innerHTML = paras.map(function (p) { return '<p>' + p + '</p>'; }).join('') ||
+      '<p>（暂无正文）</p>';
+  }).catch(function () {
+    document.getElementById('dTitle').textContent = '新闻不存在或已删除';
+  });
+})();
+</script>
+</body>
+</html>

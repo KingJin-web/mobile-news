@@ -1,0 +1,17 @@
+# 构建产物
+target/
+
+# 本地数据库与上传文件（首次启动自动生成/重建）
+data/
+uploads/
+
+# 日志
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# WorkBuddy 内部数据
+.workbuddy/

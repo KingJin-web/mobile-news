@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e3c72"/>
+      <stop offset="1" stop-color="#2a5298"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#g1)"/>
+  <path d="M0 320 L120 240 L240 300 L380 200 L520 280 L640 220 L640 400 L0 400 Z" fill="#ffffff" opacity="0.12"/>
+  <circle cx="520" cy="80" r="46" fill="#f5c542" opacity="0.9"/>
+  <g fill="#ffffff" opacity="0.95">
+    <rect x="70" y="150" width="16" height="70" rx="3"/>
+    <rect x="96" y="128" width="16" height="92" rx="3"/>
+    <rect x="122" y="168" width="16" height="52" rx="3"/>
+  </g>
+  <text x="70" y="280" font-family="sans-serif" font-size="30" fill="#ffffff">C919 交付突破百架</text>
+</svg>

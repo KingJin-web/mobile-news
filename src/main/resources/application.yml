@@ -1,0 +1,21 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: mobile-news
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    # SQLite 数据库文件位于项目根目录 data/news.db
+    url: jdbc:sqlite:./data/news.db
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 20MB
+  web:
+    resources:
+      static-locations: classpath:/static/, file:./uploads/
+
+logging:
+  level:
+    com.example.news: info

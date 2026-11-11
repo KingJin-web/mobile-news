@@ -1,0 +1,92 @@
+package com.example.news.model;
+
+/**
+ * 新闻实体（对应 SQLite 表 news）
+ */
+public class News {
+
+    private Long id;
+    private String title;
+    private String category;   // 分类：人民日报/解放军报/光明日报/环球时报/中国青年报/学习时报/中国国防报
+    private String author;     // 来源/作者
+    private String coverUrl;   // 封面图 URL（可为空 = 无图新闻）
+    private String content;    // 正文（多段以空行分隔）
+    private Long views;        // 浏览量
+    private Integer isTop;     // 是否头条 1=是 0=否
+    private String createdAt;  // 创建时间 yyyy-MM-dd HH:mm:ss
+
+    public News() {
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
+    public String getAuthor() {
+        return author;
+    }
+
+    public void setAuthor(String author) {
+        this.author = author;
+    }
+
+    public String getCoverUrl() {
+        return coverUrl;
+    }
+
+    public void setCoverUrl(String coverUrl) {
+        this.coverUrl = coverUrl;
+    }
+
+    public String getContent() {
+        return content;
+    }
+
+    public void setContent(String content) {
+        this.content = content;
+    }
+
+    public Long getViews() {
+        return views;
+    }
+
+    public void setViews(Long views) {
+        this.views = views;
+    }
+
+    public Integer getIsTop() {
+        return isTop;
+    }
+
+    public void setIsTop(Integer isTop) {
+        this.isTop = isTop;
+    }
+
+    public String getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(String createdAt) {
+        this.createdAt = createdAt;
+    }
+}

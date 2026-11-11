@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>掌上新闻 - 要闻</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="phone">
+
+  <!-- 站头 -->
+  <header class="site-header">
+    <div class="site-logo">★</div>
+    <div class="site-title">
+      <div class="name">掌上新闻</div>
+      <div class="sub">军旅风采 · 权威发布</div>
+    </div>
+    <a class="icon-btn" href="/search.html" title="搜索">🔍</a>
+    <a class="icon-btn" href="/admin.html" title="管理">☰</a>
+  </header>
+
+  <!-- 搜索条 -->
+  <div class="search-bar">
+    <a href="/search.html">🔍 搜新闻、搜资讯</a>
+  </div>
+
+  <!-- 分类标签 -->
+  <nav class="tabs" id="tabs"></nav>
+
+  <!-- 焦点图 -->
+  <section class="featured" id="featured" style="display:none">
+    <a id="featuredLink" href="#">
+      <div class="pic">
+        <img id="featuredImg" src="" alt="">
+        <div class="dots"><i class="on"></i><i></i><i></i></div>
+      </div>
+      <div class="ftitle" id="featuredTitle"></div>
+    </a>
+  </section>
+
+  <!-- 头条 -->
+  <div class="top-item" id="topItem" style="display:none">
+    <a id="topLink" href="#">
+      <span class="tag-top">头条</span>
+      <span class="t" id="topTitle"></span>
+    </a>
+  </div>
+
+  <!-- 新闻列表 -->
+  <main class="news-list" id="newsList"></main>
+  <div class="load-more" id="loadMore">加载中…</div>
+
+  <!-- 底部导航 -->
+  <nav class="bottom-nav">
+    <a href="/" class="active"><span class="ico">🏠</span>首页</a>
+    <a href="/upload.html"><span class="ico">📤</span>发布</a>
+    <a href="/search.html"><span class="ico">🔍</span>搜索</a>
+    <a href="/admin.html"><span class="ico">🗂️</span>管理</a>
+  </nav>
+
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <defs>
+    <linearGradient id="g6" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#000428"/>
+      <stop offset="1" stop-color="#004e92"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#g6)"/>
+  <g opacity="0.95">
+    <circle cx="320" cy="190" r="95" fill="none" stroke="#38e1ff" stroke-width="4" stroke-dasharray="10 8"/>
+    <circle cx="320" cy="190" r="55" fill="none" stroke="#38e1ff" stroke-width="3" opacity="0.6"/>
+    <circle cx="320" cy="190" r="14" fill="#38e1ff"/>
+    <path d="M320 60 L320 95 M320 285 L320 320 M190 190 L225 190 M415 190 L450 190" stroke="#38e1ff" stroke-width="4"/>
+  </g>
+  <text x="200" y="350" font-family="sans-serif" font-size="30" fill="#aee6ff">量子计算新突破</text>
+</svg>

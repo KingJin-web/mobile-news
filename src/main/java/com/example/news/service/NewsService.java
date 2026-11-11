@@ -1,0 +1,239 @@
+package com.example.news.service;
+
+import com.example.news.model.News;
+import com.example.news.repository.NewsRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 新闻业务层：建表、种子数据、分页查询、发布（含封面图保存）
+ */
+@Service
+public class NewsService {
+
+    private static final Logger log = LoggerFactory.getLogger(NewsService.class);
+
+    private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /** 固定分类（按顺序） */
+    public static final List<String> CATEGORIES = List.of(
+            "人民日报", "解放军报", "光明日报", "环球时报", "中国青年报", "学习时报", "中国国防报");
+
+    private final NewsRepository repo;
+
+    public NewsService(NewsRepository repo) {
+        this.repo = repo;
+    }
+
+    /** 应用启动时初始化表结构并写入示例数据 */
+    public void init() {
+        repo.initSchema();
+        if (repo.count() == 0) {
+            seed();
+            log.info("已写入 {} 条示例新闻", repo.count());
+        }
+        try {
+            Files.createDirectories(Paths.get("./uploads"));
+        } catch (IOException e) {
+            log.warn("创建上传目录失败: {}", e.getMessage());
+        }
+    }
+
+    public List<News> findPage(String category, int page, int size) {
+        return repo.findPage(category, Math.max(page, 1), Math.max(size, 1));
+    }
+
+    public News findById(Long id) {
+        return repo.findById(id);
+    }
+
+    public void increaseViews(Long id) {
+        repo.increaseViews(id);
+    }
+
+    public News findLatestWithCover(String category) {
+        return repo.findLatestWithCover(category);
+    }
+
+    public List<String> categories() {
+        // 固定顺序的七大报分类在前，数据库中新增的其他分类追加在后
+        List<String> cats = new java.util.ArrayList<>(CATEGORIES);
+        for (String c : repo.findCategories()) {
+            if (!cats.contains(c)) {
+                cats.add(c);
+            }
+        }
+        return cats;
+    }
+
+    public News delete(Long id) {
+        News n = repo.findById(id);
+        if (n != null) {
+            repo.delete(id);
+        }
+        return n;
+    }
+
+    // ---------------- 后台管理 ----------------
+
+    public List<News> search(String keyword, String category, int page, int size) {
+        return repo.search(keyword, category, Math.max(page, 1), Math.max(size, 1));
+    }
+
+    public long countByFilter(String keyword, String category) {
+        return repo.countByFilter(keyword, category);
+    }
+
+    public Map<String, Object> stats() {
+        return repo.stats();
+    }
+
+    /** 设置/取消头条 */
+    public News setTop(Long id, boolean top) {
+        News n = repo.findById(id);
+        if (n == null) {
+            return null;
+        }
+        repo.updateTop(id, top ? 1 : 0);
+        n.setIsTop(top ? 1 : 0);
+        return n;
+    }
+
+    /**
+     * 编辑新闻；coverBytes 非空时替换封面图。
+     */
+    public News update(Long id, String title, String category, String author,
+                       String content, Integer isTop, byte[] coverBytes,
+                       String coverFilename) throws IOException {
+        News n = repo.findById(id);
+        if (n == null) {
+            return null;
+        }
+        if (title != null && !title.isBlank()) {
+            n.setTitle(title.trim());
+        }
+        if (category != null && !category.isBlank()) {
+            n.setCategory(category.trim());
+        }
+        if (author != null) {
+            n.setAuthor(author.trim().isEmpty() ? "本站编辑" : author.trim());
+        }
+        if (content != null) {
+            n.setContent(content.trim());
+        }
+        n.setIsTop(isTop == null ? 0 : isTop);
+
+        if (coverBytes != null && coverBytes.length > 0) {
+            n.setCoverUrl(saveCover(coverBytes, coverFilename));
+        }
+        repo.update(n);
+        return n;
+    }
+
+    private String saveCover(byte[] coverBytes, String coverFilename) throws IOException {
+        String ext = extOf(coverFilename);
+        String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                + "-" + UUID.randomUUID().toString().substring(0, 8) + ext;
+        Path dir = Paths.get("./uploads");
+        Files.createDirectories(dir);
+        Files.write(dir.resolve(name), coverBytes);
+        return "/uploads/" + name;
+    }
+
+    /**
+     * 发布新闻。coverFile 不为空时保存到 uploads/ 并返回访问 URL。
+     */
+    public News publish(String title, String category, String author,
+                        String content, Integer isTop, byte[] coverBytes,
+                        String coverFilename) throws IOException {
+        News n = new News();
+        n.setTitle(title);
+        n.setCategory(category);
+        n.setAuthor(author);
+        n.setContent(content);
+        n.setIsTop(isTop == null ? 0 : isTop);
+        n.setViews(0L);
+
+        if (coverBytes != null && coverBytes.length > 0) {
+            n.setCoverUrl(saveCover(coverBytes, coverFilename));
+        }
+        return repo.insert(n);
+    }
+
+    private String extOf(String filename) {
+        if (filename == null) {
+            return ".jpg";
+        }
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) {
+            return ".png";
+        }
+        if (lower.endsWith(".gif")) {
+            return ".gif";
+        }
+        if (lower.endsWith(".webp")) {
+            return ".webp";
+        }
+        return ".jpg";
+    }
+
+    // ---------------- 种子数据 ----------------
+
+    private void seed() {
+        insertSeed("国产大飞机 C919 累计交付突破百架，商业运营航线持续扩容",
+                "人民日报", "本站编辑", "头条",
+                "img/cover1.svg", 3862L);
+        insertSeed("新一代人工智能开放平台上线，中小企业可免费调用基础模型能力",
+                "解放军报", "科技日报", null,
+                "img/cover2.svg", 1520L);
+        insertSeed("多地秋季校园招聘启动，数字经济岗位需求同比增长两成",
+                "光明日报", "教育新闻", null,
+                "img/cover3.svg", 863L);
+        insertSeed("全国铁路秋季调图后新增多条旅游专线，助力假日出行",
+                "环球时报", "交通发布", null, null, 431L);
+        insertSeed("沪深两市三大指数集体收涨，科技板块领涨两市",
+                "中国青年报", "证券时报", null,
+                "img/cover4.svg", 1204L);
+        insertSeed("城市马拉松赛季开启，超十万人报名周末赛事",
+                "学习时报", "体育周报", null, null, 675L);
+        insertSeed("多地博物馆推出夜场特展，沉浸式体验受年轻人追捧",
+                "中国国防报", "文化观察", null,
+                "img/cover5.svg", 928L);
+        insertSeed("量子计算原型机完成新一轮升级，求解速度再提升一个数量级",
+                "人民日报", "科学快讯", null,
+                "img/cover6.svg", 2107L);
+    }
+
+    private void insertSeed(String title, String category, String author,
+                            String tag, String cover, Long views) {
+        News n = new News();
+        n.setTitle(title);
+        n.setCategory(category);
+        n.setAuthor(author);
+        n.setCoverUrl(cover);
+        n.setViews(views);
+        n.setIsTop("头条".equals(tag) ? 1 : 0);
+        n.setContent(String.format(
+                "%s。这是示例新闻正文，用于演示手机版新闻页面的排版效果。\n\n"
+                        + "据相关负责人介绍，今年以来相关领域进展显著，多项关键指标创历史新高。"
+                        + "业内专家表示，随着政策支持力度持续加大、产业链协同不断深化，"
+                        + "未来还将有更多成果落地。\n\n"
+                        + "报道指出，下一步将围绕高质量发展要求，聚焦关键技术攻关与场景应用推广，"
+                        + "让更多成果惠及广大群众。\n\n（本文为演示用途的示例内容）",
+                title));
+        n.setCreatedAt(LocalDateTime.now().minusHours(repo.count() * 5 + 3).format(DTF));
+        repo.insert(n);
+    }
+}

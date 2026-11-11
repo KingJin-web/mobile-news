@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>发布新闻 - 掌上新闻</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="phone">
+  <header class="detail-topbar">
+    <a class="back" href="/">‹</a>
+    <span class="t">上传新闻</span>
+  </header>
+
+  <div class="form-page">
+    <p class="hint">填写以下信息即可发布新闻，带封面图的新闻将有机会展示在首页焦点图位置。</p>
+
+    <form id="publishForm">
+      <div class="f-group">
+        <label>新闻标题 *</label>
+        <input type="text" id="fTitle" maxlength="80" placeholder="请输入新闻标题（必填）" required>
+      </div>
+
+      <div class="f-group">
+        <label>新闻分类</label>
+        <select id="fCategory"></select>
+      </div>
+
+      <div class="f-group">
+        <label>来源 / 作者</label>
+        <input type="text" id="fAuthor" maxlength="30" placeholder="如：本站编辑">
+      </div>
+
+      <div class="f-group">
+        <label>封面图（可选，jpg/png，≤10MB）</label>
+        <div class="cover-pick" id="coverPick">
+          📷 点击选择封面图片
+        </div>
+        <input type="file" id="fCover" accept="image/*" style="display:none">
+      </div>
+
+      <div class="f-group">
+        <label>正文内容 *</label>
+        <textarea id="fContent" placeholder="请输入新闻正文，空行分段"></textarea>
+      </div>
+
+      <div class="f-group inline-check">
+        <input type="checkbox" id="fTop">
+        <label for="fTop" style="margin:0">设为「头条」新闻</label>
+      </div>
+
+      <button type="submit" class="btn-submit" id="btnSubmit">发 布</button>
+    </form>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // 加载分类
+  fetch('/api/categories').then(function (r) { return r.json(); }).then(function (cats) {
+    var sel = $('fCategory');
+    (cats && cats.length ? cats : ['人民日报']).forEach(function (c) {
+      var opt = document.createElement('option');
+      opt.value = c; opt.textContent = c;
+      sel.appendChild(opt);
+    });
+  });
+
+  // 封面选择与预览
+  var coverFile = null;
+  $('coverPick').addEventListener('click', function () { $('fCover').click(); });
+  $('fCover').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { showToast('图片不能超过 10MB'); this.value = ''; return; }
+    coverFile = f;
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      $('coverPick').innerHTML = '<img src="' + e.target.result + '" alt="封面预览">';
+    };
+    reader.readAsDataURL(f);
+  });
+
+  function showToast(msg, ms) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    setTimeout(function () { t.style.display = 'none'; }, ms || 2000);
+  }
+
+  // 提交
+  $('publishForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var title = $('fTitle').value.trim();
+    var content = $('fContent').value.trim();
+    if (!title) { showToast('请填写标题'); return; }
+    if (!content) { showToast('请填写正文内容'); return; }
+
+    var fd = new FormData();
+    fd.append('title', title);
+    fd.append('category', $('fCategory').value || '要闻');
+    fd.append('author', $('fAuthor').value.trim() || '本站编辑');
+    fd.append('content', content);
+    fd.append('isTop', $('fTop').checked ? '1' : '0');
+    if (coverFile) fd.append('cover', coverFile);
+
+    var btn = $('btnSubmit');
+    btn.disabled = true;
+    btn.textContent = '发布中…';
+
+    fetch('/api/news', { method: 'POST', body: fd }).then(function (r) {
+      if (!r.ok) return r.json().then(function (e) { throw new Error(e.error || '发布失败'); });
+      return r.json();
+    }).then(function (n) {
+      showToast('发布成功，正在跳转…');
+      setTimeout(function () { location.href = '/detail.html?id=' + n.id; }, 800);
+    }).catch(function (err) {
+      showToast(err.message || '发布失败，请重试');
+      btn.disabled = false;
+      btn.textContent = '发 布';
+    });
+  });
+})();
+</script>
+</body>
+</html>
