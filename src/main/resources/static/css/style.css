@@ -1,4 +1,6 @@
-/* ===== 掌上新闻 - 部队风格全局样式（军绿 / 军旗红 / 鎏金） ===== */
+/* ===== 掌上新闻 - 部队风格全局样式（军绿 / 军旗红 / 鎏金） =====
+   布局：全宽自适应（移动端/桌面端均全填充，无居中手机壳）
+   桌面端：新闻列表多列网格、焦点图放大、表单限宽居中 */
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 :root {
@@ -13,35 +15,29 @@
   --text: #222;
   --text2: #555;
   --text3: #8a8a7a;
+  --pad: 12px;            /* 内容左右留白（移动端默认值） */
 }
 
 html, body {
-  background: #dcd8c6;
+  background: var(--paper);
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
   color: var(--text);
   font-size: 16px;
 }
 
-/* 桌面上以"手机比例"居中显示 */
-#phone {
-  max-width: 420px;
+/* ===== 页面容器：全宽全填充 ===== */
+#app {
+  width: 100%;
   min-height: 100vh;
-  margin: 0 auto;
   background: var(--paper);
   position: relative;
   overflow-x: clip; /* 只裁剪横向溢出，不创建滚动容器，避免破坏标签栏吸顶 */
-}
-@media (min-width: 560px) {
-  #phone {
-    min-height: 100vh;
-    box-shadow: 0 0 28px rgba(45, 55, 30, .35);
-  }
 }
 
 /* ===== 顶部站头（军绿底 + 鎏金线 + 红星） ===== */
 .site-header {
   background: linear-gradient(180deg, var(--army) 0%, var(--army-dark) 100%);
-  padding: 10px 12px 8px;
+  padding: 10px var(--pad) 8px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -56,8 +52,9 @@ html, body {
   display: flex; align-items: center; justify-content: center;
   font-weight: 700; font-size: 19px;
   text-shadow: 0 0 4px rgba(0,0,0,.3);
+  flex: none;
 }
-.site-title { flex: 1; }
+.site-title { flex: 1; min-width: 0; }
 .site-title .name {
   font-size: 17px; font-weight: 700; color: #f5f3e6;
   letter-spacing: 4px;
@@ -74,7 +71,7 @@ html, body {
 /* ===== 搜索条 ===== */
 .search-bar {
   background: var(--army-dark);
-  padding: 2px 12px 12px;
+  padding: 2px var(--pad) 12px;
 }
 .search-bar a {
   display: flex; align-items: center; gap: 6px;
@@ -160,7 +157,7 @@ html, body {
 .more-panel a.active { color: var(--red); font-weight: 700; }
 
 /* ===== 焦点图 ===== */
-.featured { padding: 12px 12px 4px; background: var(--paper); }
+.featured { padding: 12px var(--pad) 4px; background: var(--paper); }
 .featured a { text-decoration: none; color: var(--text); display: block; }
 .featured .pic {
   position: relative; border-radius: 2px; overflow: hidden;
@@ -182,7 +179,7 @@ html, body {
 }
 
 /* ===== 头条条目 ===== */
-.top-item { padding: 4px 12px 12px; background: var(--paper); border-bottom: 8px solid #e4e1d0; }
+.top-item { padding: 4px var(--pad) 12px; background: var(--paper); border-bottom: 8px solid #e4e1d0; }
 .top-item a { text-decoration: none; display: flex; gap: 8px; align-items: flex-start; }
 .tag-top {
   flex: none;
@@ -198,7 +195,7 @@ html, body {
 .tag-top::before { content: "★ "; color: var(--gold-light); }
 .top-item .t { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.5; min-width: 0; }
 
-/* ===== 新闻列表 ===== */
+/* ===== 新闻列表（移动端单列，桌面端自动多列） ===== */
 .news-list { background: var(--paper); }
 .news-item { padding: 12px; border-bottom: 1px solid #e2dfd0; }
 .news-item a { text-decoration: none; display: flex; gap: 10px; }
@@ -252,7 +249,7 @@ html, body {
   padding: 0 8px; margin-right: 4px;
 }
 .detail-topbar .t { font-size: 16px; font-weight: 600; letter-spacing: 2px; }
-.detail-body { padding: 16px 16px 30px; background: var(--paper); min-height: calc(100vh - 90px); }
+.detail-body { padding: 16px var(--pad) 30px; background: var(--paper); min-height: calc(100vh - 90px); }
 .detail-body h1 {
   font-size: 22px; line-height: 1.45; margin-bottom: 12px;
   padding-left: 10px;
@@ -271,7 +268,7 @@ html, body {
 .detail-content p { font-size: 17px; line-height: 1.9; margin-bottom: 18px; text-align: justify; }
 
 /* ===== 表单（上传/发布页） ===== */
-.form-page { padding: 16px 16px 40px; background: var(--paper); min-height: 100vh; }
+.form-page { padding: 16px var(--pad) 40px; background: var(--paper); min-height: 100vh; }
 .form-page .hint { font-size: 13px; color: var(--text3); margin: 6px 0 16px; }
 .f-group { margin-bottom: 16px; }
 .f-group label { display: block; font-size: 14px; color: var(--army); font-weight: 600; margin-bottom: 6px; }
@@ -353,3 +350,76 @@ html, body {
   cursor: pointer;
 }
 .empty { text-align: center; color: var(--text3); padding: 60px 0; font-size: 14px; }
+
+/* =====================================================================
+   桌面端适配（≥720px）：全填充自适应
+   - 站头/标签/焦点图/头条放大，留白随宽度扩展
+   - 新闻列表自动两列
+   - 表单限宽居中，搜索框限长
+   ===================================================================== */
+@media (min-width: 720px) {
+  :root { --pad: clamp(16px, 4vw, 48px); }
+
+  .site-header { padding: 14px var(--pad) 12px; }
+  .site-logo { width: 44px; height: 44px; font-size: 24px; }
+  .site-title .name { font-size: 22px; letter-spacing: 6px; }
+  .site-title .sub { font-size: 12px; }
+  .icon-btn { width: 36px; height: 36px; font-size: 21px; }
+
+  .search-bar { padding: 4px var(--pad) 14px; }
+  .search-bar a { max-width: 560px; height: 38px; font-size: 14px; }
+
+  .tab { font-size: 17px; padding: 13px 18px 11px; }
+  .more-panel a { padding: 14px 6px; font-size: 16px; }
+
+  .featured { padding: 18px var(--pad) 8px; }
+  .featured img { aspect-ratio: 21/9; max-height: 520px; }
+  .featured .ftitle { font-size: 21px; padding: 14px 2px 6px; }
+  .featured .dots i { width: 8px; height: 8px; }
+
+  .top-item { padding: 8px var(--pad) 16px; }
+  .top-item .t { font-size: 20px; }
+  .tag-top { font-size: 12px; margin-top: 6px; }
+
+  .news-list { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .news-item { padding: 16px 20px; }
+  .news-item { border-right: 1px solid #e2dfd0; }
+  .news-item:nth-child(2n) { border-right: 0; }
+  .news-item .title { font-size: 17px; }
+  .news-item.no-pic .title { font-size: 18px; }
+  .news-item .thumb { width: 150px; height: 100px; }
+  .news-item .meta { font-size: 13px; }
+
+  .load-more { padding: 18px; font-size: 14px; }
+
+  .detail-topbar { padding: 14px 12px; }
+  .detail-topbar .t { font-size: 18px; }
+  .detail-body { padding: 28px var(--pad) 44px; }
+  .detail-body h1 { font-size: 28px; }
+  .detail-meta { font-size: 14px; }
+  .detail-content p { font-size: 19px; line-height: 2; }
+
+  .form-page { padding: 24px var(--pad) 48px; }
+  .form-page form { max-width: 840px; margin: 0 auto; }
+  .form-page .hint { max-width: 840px; margin-left: auto; margin-right: auto; }
+  .f-group input[type=text], .f-group select, .f-group textarea { font-size: 16px; }
+  .f-group textarea { min-height: 240px; }
+
+  .mg-item { padding: 14px 20px; }
+}
+
+/* 超宽屏（≥1200px）：新闻列表三列，进一步放大 */
+@media (min-width: 1200px) {
+  .site-title .name { font-size: 26px; }
+  .featured .ftitle { font-size: 24px; }
+  .top-item .t { font-size: 22px; }
+
+  .news-list { grid-template-columns: repeat(3, 1fr); }
+  .news-item { border-right: 1px solid #e2dfd0; padding: 18px 24px; }
+  .news-item:nth-child(3n) { border-right: 0; }
+  .news-item .thumb { width: 170px; height: 114px; }
+  .news-item .title { font-size: 18px; }
+
+  .detail-body h1 { font-size: 32px; }
+  .detail-content p { font-size: 20px; }
+}
