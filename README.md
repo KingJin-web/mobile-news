@@ -49,3 +49,19 @@ java -jar target/mobile-news-1.0.0.jar
 
 - 上传的封面图保存在 `uploads/`，通过 `/uploads/**` 访问
 - 首次启动自动建表并写入 8 条示例新闻
+
+## 部署说明（数据目录）
+
+数据库（`data/news.db`）和上传目录（`uploads/`）的位置在启动时统一解析为**绝对路径**并自动创建，不受启动时工作目录影响。数据根目录按以下优先级确定：
+
+1. 环境变量 `MOBILE_NEWS_HOME`（推荐部署时使用，如 `D:\apps\mobile-news`）
+2. JVM 参数 `-Dapp.home=...`
+3. 默认：进程工作目录（即在哪里执行 `java -jar`，数据就在哪里）
+
+启动日志会打印实际生效的数据根目录（`数据根目录: ...`）。
+
+```bash
+# 示例：把 jar 放到任意目录，数据固定存放
+export MOBILE_NEWS_HOME=/opt/mobile-news
+java -jar mobile-news-1.0.0.jar --server.port=8080
+```

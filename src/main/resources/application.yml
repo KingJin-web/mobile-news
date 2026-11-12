@@ -6,15 +6,16 @@ spring:
     name: mobile-news
   datasource:
     driver-class-name: org.sqlite.JDBC
-    # SQLite 数据库文件位于项目根目录 data/news.db
-    url: jdbc:sqlite:./data/news.db
+    # 数据库与上传目录在启动时由 AppPaths 统一解析为绝对路径并自动创建；
+    # 可用环境变量 MOBILE_NEWS_HOME 或 -Dapp.home=... 指定数据根目录
+    url: ${app.sqlite.url}
   servlet:
     multipart:
       max-file-size: 10MB
       max-request-size: 20MB
   web:
     resources:
-      static-locations: classpath:/static/, file:./uploads/
+      static-locations: classpath:/static/, ${app.uploads.uri}
 
 logging:
   level:

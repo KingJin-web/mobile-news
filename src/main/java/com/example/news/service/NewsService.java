@@ -9,13 +9,14 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
 
 /**
  * 新闻业务层：建表、种子数据、分页查询、发布（含封面图保存）
@@ -33,6 +34,10 @@ public class NewsService {
 
     private final NewsRepository repo;
 
+    /** 上传目录（绝对路径，由 AppPaths 在启动时解析） */
+    @Value("${app.uploads.dir}")
+    private String uploadsDir;
+
     public NewsService(NewsRepository repo) {
         this.repo = repo;
     }
@@ -45,7 +50,7 @@ public class NewsService {
             log.info("已写入 {} 条示例新闻", repo.count());
         }
         try {
-            Files.createDirectories(Paths.get("./uploads"));
+            Files.createDirectories(Path.of(uploadsDir));
         } catch (IOException e) {
             log.warn("创建上传目录失败: {}", e.getMessage());
         }
@@ -146,7 +151,7 @@ public class NewsService {
         String ext = extOf(coverFilename);
         String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
                 + "-" + UUID.randomUUID().toString().substring(0, 8) + ext;
-        Path dir = Paths.get("./uploads");
+        Path dir = Path.of(uploadsDir);
         Files.createDirectories(dir);
         Files.write(dir.resolve(name), coverBytes);
         return "/uploads/" + name;
