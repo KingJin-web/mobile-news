@@ -31,6 +31,9 @@ public class NewsRepository {
         n.setAuthor(rs.getString("author"));
         n.setCoverUrl(rs.getString("cover_url"));
         n.setContent(rs.getString("content"));
+        n.setPaperUrl(rs.getString("paper_url"));
+        n.setPaperType(rs.getString("paper_type"));
+        n.setPaperName(rs.getString("paper_name"));
         n.setViews(rs.getLong("views"));
         n.setIsTop(rs.getInt("is_top"));
         Timestamp ts = rs.getTimestamp("created_at");
@@ -59,6 +62,21 @@ public class NewsRepository {
                 )
                 """);
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_news_category ON news(category)");
+        // 报纸版面附件字段（旧库自动补列）
+        addColumnIfMissing("paper_url", "TEXT");
+        addColumnIfMissing("paper_type", "TEXT");
+        addColumnIfMissing("paper_name", "TEXT");
+    }
+
+    /** 旧数据库自动补齐新增字段（SQLite 不支持 ADD COLUMN IF NOT EXISTS） */
+    private void addColumnIfMissing(String column, String type) {
+        List<Map<String, Object>> cols = jdbc.queryForList("PRAGMA table_info(news)");
+        for (Map<String, Object> c : cols) {
+            if (column.equalsIgnoreCase(String.valueOf(c.get("name")))) {
+                return;
+            }
+        }
+        jdbc.execute("ALTER TABLE news ADD COLUMN " + column + " " + type);
     }
 
     public long count() {
@@ -114,17 +132,20 @@ public class NewsRepository {
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(conn -> {
             PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO news(title, category, author, cover_url, content, views, is_top, created_at) " +
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO news(title, category, author, cover_url, content, paper_url, paper_type, paper_name, views, is_top, created_at) " +
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, n.getTitle());
             ps.setString(2, n.getCategory());
             ps.setString(3, n.getAuthor());
             ps.setString(4, n.getCoverUrl());
             ps.setString(5, n.getContent());
-            ps.setLong(6, n.getViews() == null ? 0 : n.getViews());
-            ps.setInt(7, n.getIsTop() == null ? 0 : n.getIsTop());
-            ps.setTimestamp(8, Timestamp.valueOf(java.time.LocalDateTime.now()
+            ps.setString(6, n.getPaperUrl());
+            ps.setString(7, n.getPaperType());
+            ps.setString(8, n.getPaperName());
+            ps.setLong(9, n.getViews() == null ? 0 : n.getViews());
+            ps.setInt(10, n.getIsTop() == null ? 0 : n.getIsTop());
+            ps.setTimestamp(11, Timestamp.valueOf(java.time.LocalDateTime.now()
                     .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))));
             return ps;
         }, kh);
@@ -187,9 +208,11 @@ public class NewsRepository {
     /** 更新新闻（不修改 views 与 created_at） */
     public int update(News n) {
         return jdbc.update(
-                "UPDATE news SET title = ?, category = ?, author = ?, cover_url = ?, content = ?, is_top = ? WHERE id = ?",
-                n.getTitle(), n.getCategory(), n.getAuthor(), n.getCoverUrl(),
-                n.getContent(), n.getIsTop() == null ? 0 : n.getIsTop(), n.getId());
+                "UPDATE news SET title = ?, category = ?, author = ?, cover_url = ?, content = ?, " +
+                        "paper_url = ?, paper_type = ?, paper_name = ?, is_top = ? WHERE id = ?",
+                n.getTitle(), n.getCategory(), n.getAuthor(), n.getCoverUrl(), n.getContent(),
+                n.getPaperUrl(), n.getPaperType(), n.getPaperName(),
+                n.getIsTop() == null ? 0 : n.getIsTop(), n.getId());
     }
 
     /** 设置/取消头条 */

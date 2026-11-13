@@ -1,22 +1,18 @@
 package com.example.news.service;
 
+import com.example.news.config.FileStorage;
 import com.example.news.model.News;
 import com.example.news.repository.NewsRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
-
-import org.springframework.beans.factory.annotation.Value;
 
 /**
  * 新闻业务层：建表、种子数据、分页查询、发布（含封面图保存）
@@ -34,12 +30,11 @@ public class NewsService {
 
     private final NewsRepository repo;
 
-    /** 上传目录（绝对路径，由 AppPaths 在启动时解析） */
-    @Value("${app.uploads.dir}")
-    private String uploadsDir;
+    private final FileStorage storage;
 
-    public NewsService(NewsRepository repo) {
+    public NewsService(NewsRepository repo, FileStorage storage) {
         this.repo = repo;
+        this.storage = storage;
     }
 
     /** 应用启动时初始化表结构并写入示例数据 */
@@ -48,11 +43,6 @@ public class NewsService {
         if (repo.count() == 0) {
             seed();
             log.info("已写入 {} 条示例新闻", repo.count());
-        }
-        try {
-            Files.createDirectories(Path.of(uploadsDir));
-        } catch (IOException e) {
-            log.warn("创建上传目录失败: {}", e.getMessage());
         }
     }
 
@@ -85,9 +75,13 @@ public class NewsService {
 
     public News delete(Long id) {
         News n = repo.findById(id);
-        if (n != null) {
-            repo.delete(id);
+        if (n == null) {
+            return null;
         }
+        // 先删库记录，再回收磁盘文件：即使文件删除失败，也不会出现"有文件无记录"以外的更坏情况
+        repo.delete(id);
+        storage.deleteByUrl(n.getCoverUrl());
+        storage.deleteByUrl(n.getPaperUrl());
         return n;
     }
 
@@ -117,11 +111,11 @@ public class NewsService {
     }
 
     /**
-     * 编辑新闻；coverBytes 非空时替换封面图。
+     * 编辑新闻；coverFile / paperFile 非空时替换封面图与报纸版面，不传则保留原文件。
      */
     public News update(Long id, String title, String category, String author,
-                       String content, Integer isTop, byte[] coverBytes,
-                       String coverFilename) throws IOException {
+                       String content, Integer isTop,
+                       MultipartFile coverFile, MultipartFile paperFile) throws IOException {
         News n = repo.findById(id);
         if (n == null) {
             return null;
@@ -140,58 +134,82 @@ public class NewsService {
         }
         n.setIsTop(isTop == null ? 0 : isTop);
 
-        if (coverBytes != null && coverBytes.length > 0) {
-            n.setCoverUrl(saveCover(coverBytes, coverFilename));
+        String oldCover = n.getCoverUrl();
+        String oldPaper = n.getPaperUrl();
+        FileStorage.Stored cover = null;
+        FileStorage.Stored paper = null;
+        try {
+            cover = storage.save(coverFile, "", FileStorage.IMAGE_EXTS);
+            paper = storage.save(paperFile, "papers", FileStorage.PAPER_EXTS);
+            if (cover != null) {
+                n.setCoverUrl(cover.url());
+            }
+            if (paper != null) {
+                n.setPaperUrl(paper.url());
+                n.setPaperType(paper.isPdf() ? "pdf" : "image");
+                n.setPaperName(paper.originalName());
+            }
+            repo.update(n);
+        } catch (IOException | RuntimeException e) {
+            // 数据库更新失败时，回收刚写入的新文件，避免产生孤儿文件
+            discard(cover);
+            discard(paper);
+            throw e;
         }
-        repo.update(n);
+
+        // 替换成功后再删除旧文件，保证更新失败时旧文件仍然可用
+        if (cover != null) {
+            storage.deleteByUrl(oldCover);
+        }
+        if (paper != null) {
+            storage.deleteByUrl(oldPaper);
+        }
         return n;
     }
 
-    private String saveCover(byte[] coverBytes, String coverFilename) throws IOException {
-        String ext = extOf(coverFilename);
-        String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
-                + "-" + UUID.randomUUID().toString().substring(0, 8) + ext;
-        Path dir = Path.of(uploadsDir);
-        Files.createDirectories(dir);
-        Files.write(dir.resolve(name), coverBytes);
-        return "/uploads/" + name;
+    /** 回滚已落盘但未入库的文件 */
+    private void discard(FileStorage.Stored... files) {
+        for (FileStorage.Stored f : files) {
+            if (f != null) {
+                storage.deleteByUrl(f.url());
+            }
+        }
     }
 
     /**
-     * 发布新闻。coverFile 不为空时保存到 uploads/ 并返回访问 URL。
+     * 发布新闻。coverFile / paperFile 不为空时分别保存封面图与报纸版面。
      */
     public News publish(String title, String category, String author,
-                        String content, Integer isTop, byte[] coverBytes,
-                        String coverFilename) throws IOException {
-        News n = new News();
-        n.setTitle(title);
-        n.setCategory(category);
-        n.setAuthor(author);
-        n.setContent(content);
-        n.setIsTop(isTop == null ? 0 : isTop);
-        n.setViews(0L);
+                        String content, Integer isTop,
+                        MultipartFile coverFile, MultipartFile paperFile) throws IOException {
+        FileStorage.Stored cover = null;
+        FileStorage.Stored paper = null;
+        try {
+            cover = storage.save(coverFile, "", FileStorage.IMAGE_EXTS);
+            paper = storage.save(paperFile, "papers", FileStorage.PAPER_EXTS);
 
-        if (coverBytes != null && coverBytes.length > 0) {
-            n.setCoverUrl(saveCover(coverBytes, coverFilename));
+            News n = new News();
+            n.setTitle(title);
+            n.setCategory(category);
+            n.setAuthor(author);
+            n.setContent(content);
+            n.setIsTop(isTop == null ? 0 : isTop);
+            n.setViews(0L);
+            if (cover != null) {
+                n.setCoverUrl(cover.url());
+            }
+            if (paper != null) {
+                n.setPaperUrl(paper.url());
+                n.setPaperType(paper.isPdf() ? "pdf" : "image");
+                n.setPaperName(paper.originalName());
+            }
+            return repo.insert(n);
+        } catch (IOException | RuntimeException e) {
+            // 入库失败（如数据库忙、磁盘满）时把已写入的文件回滚，避免孤儿文件堆积
+            discard(cover);
+            discard(paper);
+            throw e;
         }
-        return repo.insert(n);
-    }
-
-    private String extOf(String filename) {
-        if (filename == null) {
-            return ".jpg";
-        }
-        String lower = filename.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".png")) {
-            return ".png";
-        }
-        if (lower.endsWith(".gif")) {
-            return ".gif";
-        }
-        if (lower.endsWith(".webp")) {
-            return ".webp";
-        }
-        return ".jpg";
     }
 
     // ---------------- 种子数据 ----------------

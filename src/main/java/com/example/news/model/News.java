@@ -11,6 +11,9 @@ public class News {
     private String author;     // 来源/作者
     private String coverUrl;   // 封面图 URL（可为空 = 无图新闻）
     private String content;    // 正文（多段以空行分隔）
+    private String paperUrl;   // 报纸版面文件 URL（PDF 或图片，可为空）
+    private String paperType;  // 版面文件类型：pdf / image
+    private String paperName;  // 版面文件原始名称（展示用）
     private Long views;        // 浏览量
     private Integer isTop;     // 是否头条 1=是 0=否
     private String createdAt;  // 创建时间 yyyy-MM-dd HH:mm:ss
@@ -64,6 +67,30 @@ public class News {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public String getPaperUrl() {
+        return paperUrl;
+    }
+
+    public void setPaperUrl(String paperUrl) {
+        this.paperUrl = paperUrl;
+    }
+
+    public String getPaperType() {
+        return paperType;
+    }
+
+    public void setPaperType(String paperType) {
+        this.paperType = paperType;
+    }
+
+    public String getPaperName() {
+        return paperName;
+    }
+
+    public void setPaperName(String paperName) {
+        this.paperName = paperName;
     }
 
     public Long getViews() {

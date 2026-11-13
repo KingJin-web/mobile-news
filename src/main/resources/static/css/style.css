@@ -267,6 +267,124 @@ html, body {
 }
 .detail-content p { font-size: 17px; line-height: 1.9; margin-bottom: 18px; text-align: justify; }
 
+/* ===== 报纸版面（附件阅读） ===== */
+.badge-paper {
+  display: inline-block;
+  background: var(--army);
+  color: var(--gold-light);
+  font-size: 11px;
+  font-weight: 400;
+  padding: 1px 6px;
+  margin-right: 6px;
+  border: 1px solid var(--gold);
+  vertical-align: 2px;
+  letter-spacing: .5px;
+}
+.paper-card {
+  margin: 4px 0 18px;
+  border: 1px solid var(--gold);
+  background: #fffdf5;
+}
+.paper-card-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  background: linear-gradient(180deg, var(--army) 0%, var(--army-dark) 100%);
+  color: #f5f3e6;
+  font-size: 14px;
+}
+.paper-card-head .pc-title { font-weight: 600; letter-spacing: 1px; }
+.paper-card-head .pc-open { color: var(--gold-light); font-size: 13px; text-decoration: none; }
+.paper-card-head .pc-open:hover { text-decoration: underline; }
+.paper-frame {
+  width: 100%;
+  height: 68vh;
+  border: 0;
+  display: block;
+  background: #525659;
+}
+.paper-img { width: 100%; display: block; }
+.paper-fallback {
+  font-size: 12px; color: var(--text3);
+  padding: 8px 12px;
+  border-top: 1px solid #e2dfd0;
+  background: #faf8ef;
+}
+.paper-fallback a { color: var(--red); }
+
+/* 独立报纸阅读页 */
+.paper-topbar .t {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 15px;
+}
+.paper-topbar .raw-link {
+  flex: none;
+  color: var(--gold-light);
+  font-size: 13px;
+  text-decoration: none;
+  border: 1px solid rgba(201,162,39,.55);
+  border-radius: 2px;
+  padding: 4px 8px;
+}
+.paper-reader { background: #525659; min-height: calc(100vh - 49px); }
+.paper-reader.is-image { background: var(--paper); }
+.paper-frame.full { height: calc(100vh - 49px); }
+.paper-img.full { max-width: 100%; margin: 0 auto; }
+.paper-reader .empty { color: #f5f3e6; }
+.paper-reader.is-image .empty { color: var(--text3); }
+
+/* 移动端 PDF 打开卡片 */
+.paper-mobile-card {
+  max-width: 420px;
+  margin: 12vh auto 0;
+  padding: 32px 24px;
+  background: #fffdf5;
+  border: 1px solid var(--gold);
+  text-align: center;
+}
+.paper-mobile-card .pm-ico { font-size: 44px; }
+.paper-mobile-card .pm-name {
+  font-size: 14px; color: var(--text2);
+  margin: 12px 0 20px;
+  word-break: break-all;
+}
+.paper-mobile-card .pm-btn {
+  display: block;
+  background: linear-gradient(180deg, var(--red) 0%, var(--red-dark) 100%);
+  color: #fff;
+  border: 1px solid var(--gold);
+  border-radius: 2px;
+  padding: 13px 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-decoration: none;
+}
+.paper-mobile-card .pm-tip { font-size: 12px; color: var(--text3); margin-top: 12px; }
+
+/* 详情页移动端打开按钮 */
+.paper-open-btn {
+  display: block;
+  margin: 18px auto;
+  max-width: 360px;
+  background: linear-gradient(180deg, var(--red) 0%, var(--red-dark) 100%);
+  color: #fff;
+  border: 1px solid var(--gold);
+  border-radius: 2px;
+  padding: 13px 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-decoration: none;
+  text-align: center;
+}
+
+/* 上传控件的报纸选择态 */
+.paper-pick { padding: 16px 12px; font-size: 14px; color: var(--army); }
+.paper-pick .paper-size { font-size: 12px; color: var(--text3); margin-top: 4px; font-weight: 400; }
+.paper-tip { font-size: 12px; color: var(--text3); margin-top: 6px; }
+
 /* ===== 表单（上传/发布页） ===== */
 .form-page { padding: 16px var(--pad) 40px; background: var(--paper); min-height: 100vh; }
 .form-page .hint { font-size: 13px; color: var(--text3); margin: 6px 0 16px; }

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>报纸阅读 - 掌上新闻</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="detail-topbar paper-topbar">
+    <a class="back" href="/" id="backBtn">‹</a>
+    <span class="t" id="ptTitle">报纸阅读</span>
+    <a class="raw-link" id="rawLink" target="_blank" rel="noopener" style="display:none">原文件 ↗</a>
+  </header>
+
+  <div class="paper-reader" id="paperReader">
+    <div class="empty">加载中…</div>
+  </div>
+</div>
+<script>
+(function () {
+  var id = new URLSearchParams(location.search).get('id');
+  if (!id) { location.href = '/'; return; }
+
+  var reader = document.getElementById('paperReader');
+  var rawLink = document.getElementById('rawLink');
+
+  document.getElementById('backBtn').href = document.referrer && document.referrer.indexOf(location.host) > -1
+    ? document.referrer : '/';
+
+  fetch('/api/news/' + id).then(function (r) {
+    if (!r.ok) throw new Error('not found');
+    return r.json();
+  }).then(function (n) {
+    document.title = (n.title || '报纸阅读') + ' - 掌上新闻';
+    document.getElementById('ptTitle').textContent = n.title || '报纸阅读';
+
+    if (!n.paperUrl) {
+      reader.innerHTML = '<div class="empty">该新闻没有上传报纸版面</div>';
+      return;
+    }
+    rawLink.href = n.paperUrl;
+    rawLink.style.display = '';
+
+    if (n.paperType === 'pdf') {
+      var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      if (isMobile) {
+        reader.innerHTML =
+          '<div class="paper-mobile-card">' +
+          '  <div class="pm-ico">📄</div>' +
+          '  <div class="pm-name">' + (n.paperName || '报纸版面 PDF') + '</div>' +
+          '  <a class="pm-btn" href="' + n.paperUrl + '" target="_blank" rel="noopener">打开 PDF 版面</a>' +
+          '  <div class="pm-tip">手机浏览器不支持内嵌显示 PDF，将由系统阅读器打开</div>' +
+          '</div>';
+      } else {
+        reader.innerHTML =
+          '<iframe class="paper-frame full" src="' + n.paperUrl + '#view=FitH" title="报纸版面"></iframe>' +
+          '<div class="paper-fallback">版面未能显示？<a href="' + n.paperUrl + '" target="_blank" rel="noopener">在新窗口打开 PDF</a></div>';
+      }
+      reader.classList.add('is-pdf');
+    } else {
+      reader.innerHTML = '<img class="paper-img full" src="' + n.paperUrl + '" alt="报纸版面">';
+      reader.classList.add('is-image');
+    }
+  }).catch(function () {
+    reader.innerHTML = '<div class="empty">报纸不存在或已删除</div>';
+  });
+})();
+</script>
+</body>
+</html>

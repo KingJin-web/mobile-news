@@ -60,22 +60,25 @@ public class NewsController {
         return ResponseEntity.ok(n);
     }
 
-    /** 上传/发布新闻：multipart 表单 */
+    /** 上传/发布新闻：multipart 表单（cover 封面图、paper 报纸版面 PDF/图片，均可选） */
     @PostMapping("/news")
     public ResponseEntity<?> publish(@RequestParam String title,
                                      @RequestParam(defaultValue = "人民日报") String category,
                                      @RequestParam(defaultValue = "本站编辑") String author,
                                      @RequestParam(defaultValue = "") String content,
                                      @RequestParam(defaultValue = "0") Integer isTop,
-                                     @RequestParam(required = false) MultipartFile cover) throws IOException {
+                                     @RequestParam(required = false) MultipartFile cover,
+                                     @RequestParam(required = false) MultipartFile paper) throws IOException {
         if (title == null || title.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "标题不能为空"));
         }
-        byte[] bytes = (cover != null && !cover.isEmpty()) ? cover.getBytes() : null;
-        String filename = (cover != null && !cover.isEmpty()) ? cover.getOriginalFilename() : null;
-        News n = service.publish(title.trim(), category, author.trim(), content.trim(),
-                isTop, bytes, filename);
-        return ResponseEntity.ok(n);
+        try {
+            News n = service.publish(title.trim(), category, author.trim(), content.trim(),
+                    isTop, cover, paper);
+            return ResponseEntity.ok(n);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     /** 删除新闻 */
@@ -96,7 +99,7 @@ public class NewsController {
         return service.stats();
     }
 
-    /** 编辑新闻（multipart，cover 可选，不传则保留原封面） */
+    /** 编辑新闻（multipart，cover / paper 可选，不传则保留原文件） */
     @PutMapping("/news/{id}")
     public ResponseEntity<?> update(@PathVariable Long id,
                                     @RequestParam(required = false) String title,
@@ -104,14 +107,17 @@ public class NewsController {
                                     @RequestParam(required = false) String author,
                                     @RequestParam(required = false) String content,
                                     @RequestParam(defaultValue = "0") Integer isTop,
-                                    @RequestParam(required = false) MultipartFile cover) throws IOException {
-        byte[] bytes = (cover != null && !cover.isEmpty()) ? cover.getBytes() : null;
-        String filename = (cover != null && !cover.isEmpty()) ? cover.getOriginalFilename() : null;
-        News n = service.update(id, title, category, author, content, isTop, bytes, filename);
-        if (n == null) {
-            return ResponseEntity.notFound().build();
+                                    @RequestParam(required = false) MultipartFile cover,
+                                    @RequestParam(required = false) MultipartFile paper) throws IOException {
+        try {
+            News n = service.update(id, title, category, author, content, isTop, cover, paper);
+            if (n == null) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.ok(n);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
-        return ResponseEntity.ok(n);
     }
 
     /** 设置/取消头条：/api/news/{id}/top?isTop=1 */

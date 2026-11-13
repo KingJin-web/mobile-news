@@ -34,10 +34,13 @@
     var img = hasPic
       ? '<img class="thumb" src="' + esc(n.coverUrl) + '" loading="lazy" alt="">'
       : '';
+    var paper = n.paperUrl
+      ? '<span class="badge-paper">📰 报纸</span>'
+      : '';
     return '<div class="news-item' + (hasPic ? '' : ' no-pic') + '">' +
       '<a href="/detail.html?id=' + n.id + '">' +
       '<div class="info">' +
-      '<div class="title">' + esc(n.title) + '</div>' +
+      '<div class="title">' + paper + esc(n.title) + '</div>' +
       '<div class="meta"><span class="cat">' + esc(n.category) + '</span>' +
       esc(n.author || '') + ' · ' + fmtTime(n.createdAt) +
       (n.views ? ' · ' + n.views + '阅' : '') + '</div>' +

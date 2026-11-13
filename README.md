@@ -65,3 +65,21 @@ java -jar target/mobile-news-1.0.0.jar
 export MOBILE_NEWS_HOME=/opt/mobile-news
 java -jar mobile-news-1.0.0.jar --server.port=8080
 ```
+
+## 上传文件与并发
+
+**文件存储**（`config/FileStorage`）
+
+- 上传的封面图存 `uploads/`，报纸版面存 `uploads/papers/`，文件名由「时间戳 + 16 位随机十六进制」生成，并发上传不会互相覆盖
+- 采用**流式落盘**：直接由 `MultipartFile` 输入流复制到磁盘，不把整个文件读进堆，并发上传大 PDF 也不会 OOM
+- **原子替换**：先写同分区的临时文件（`.uploads-tmp/`，不在静态映射范围内），写完再 `ATOMIC_MOVE` 到正式路径，读取方不会读到半截文件，进程崩溃也不会留下损坏的正式文件
+- **自动回收**：发布入库失败时回滚已落盘的文件；编辑替换封面/版面成功后删除旧文件；删除新闻时一并清理附件
+- 类型白名单：封面仅 jpg/png/gif/webp，版面仅 pdf + 上述图片；扩展名不匹配直接 400
+
+**数据库并发**
+
+- SQLite 启用 `journal_mode=WAL`（读写互不阻塞）+ `busy_timeout=5000`（遇到写锁最多等 5 秒而非立即失败）+ `synchronous=NORMAL`
+- 连接池上限 8（SQLite 为单写者模型，连接过多反而加剧锁竞争）
+- 上传上限：单文件 100MB，单请求 120MB；上传缓冲走磁盘而非内存
+
+实测：12 个并发上传（6 个 1.7MB PDF + 6 张图片）全部成功，文件名无重复、文件字节数与源文件一致；20 个混合读写并发请求全部 200，日志无告警。

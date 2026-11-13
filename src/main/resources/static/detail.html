@@ -21,6 +21,16 @@
       <span id="dViews"></span>
     </div>
     <img class="detail-cover" id="dCover" style="display:none" alt="">
+
+    <!-- 报纸版面（PDF 内嵌阅读 / 版面图片） -->
+    <section class="paper-card" id="paperCard" style="display:none">
+      <div class="paper-card-head">
+        <span class="pc-title">📰 报纸原版版面</span>
+        <a class="pc-open" id="paperOpen" target="_blank" rel="noopener">全屏阅读 ↗</a>
+      </div>
+      <div id="paperBox"></div>
+    </section>
+
     <div class="detail-content" id="dContent"></div>
   </article>
 </div>
@@ -45,6 +55,23 @@
       var img = document.getElementById('dCover');
       img.src = n.coverUrl;
       img.style.display = '';
+    }
+    // 报纸版面：桌面 PDF 内嵌阅读，移动端由系统阅读器打开；图片直接展示
+    if (n.paperUrl) {
+      var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      var card = document.getElementById('paperCard');
+      var box = document.getElementById('paperBox');
+      card.style.display = '';
+      document.getElementById('paperOpen').href = '/paper.html?id=' + id;
+      if (n.paperType === 'pdf') {
+        box.innerHTML = isMobile
+          ? '<a class="paper-open-btn" href="' + n.paperUrl + '" target="_blank" rel="noopener">📄 打开 PDF 版面</a>' +
+            '<div class="paper-fallback">将由系统阅读器打开 PDF 原版</div>'
+          : '<iframe class="paper-frame" src="' + n.paperUrl + '#view=FitH" title="报纸版面"></iframe>' +
+            '<div class="paper-fallback">版面未能显示？<a href="' + n.paperUrl + '" target="_blank" rel="noopener">在新窗口打开 PDF</a></div>';
+      } else {
+        box.innerHTML = '<a href="/paper.html?id=' + id + '"><img class="paper-img" src="' + n.paperUrl + '" alt="报纸版面"></a>';
+      }
     }
     var box = document.getElementById('dContent');
     var paras = (n.content || '').split(/\n+/).filter(function (p) { return p.trim(); });

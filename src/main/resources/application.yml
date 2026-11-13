@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: 8080
 
 spring:
   application:
@@ -8,11 +8,22 @@ spring:
     driver-class-name: org.sqlite.JDBC
     # 数据库与上传目录在启动时由 AppPaths 统一解析为绝对路径并自动创建；
     # 可用环境变量 MOBILE_NEWS_HOME 或 -Dapp.home=... 指定数据根目录
+    # URL 自带 journal_mode=WAL / busy_timeout=5000，保证小量并发写入不报 database is locked
     url: ${app.sqlite.url}
+    hikari:
+      pool-name: news-sqlite
+      # SQLite 是单写者模型，连接数不必多；WAL 下多连接可并行读
+      maximum-pool-size: 8
+      minimum-idle: 2
+      connection-timeout: 10000
+      idle-timeout: 600000
+      max-lifetime: 1800000
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 20MB
+      # 上传文件先落临时文件，不常驻内存（并发上传大 PDF 也不会撑爆堆）
+      file-size-threshold: 0
+      max-file-size: 100MB
+      max-request-size: 120MB
   web:
     resources:
       static-locations: classpath:/static/, ${app.uploads.uri}

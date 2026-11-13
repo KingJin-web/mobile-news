@@ -49,9 +49,22 @@ public final class AppPaths {
         return HOME;
     }
 
-    /** SQLite 数据库连接 URL（绝对路径） */
+    /**
+     * SQLite 数据库连接 URL（绝对路径）。
+     *
+     * <p>并发相关参数：</p>
+     * <ul>
+     *   <li>{@code journal_mode=WAL}：写不阻塞读，读不阻塞写，配合下面的 busy_timeout
+     *       可以支撑小量并发（默认的 delete 日志模式下读写互斥，并发写立即报 database is locked）</li>
+     *   <li>{@code busy_timeout=5000}：遇到写锁时最多等 5 秒再失败，而不是立刻抛 SQLITE_BUSY</li>
+     *   <li>{@code synchronous=NORMAL}：WAL 下的安全档位，比 FULL 快很多</li>
+     * </ul>
+     */
     public static String dbUrl() {
-        return "jdbc:sqlite:" + HOME.resolve("data").resolve("news.db");
+        return "jdbc:sqlite:" + HOME.resolve("data").resolve("news.db")
+                + "?journal_mode=WAL"
+                + "&synchronous=NORMAL"
+                + "&busy_timeout=5000";
     }
 
     /** 上传文件目录（绝对路径） */

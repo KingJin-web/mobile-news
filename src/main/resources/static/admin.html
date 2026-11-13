@@ -265,6 +265,11 @@
               </div>
             </div>
             <div class="field">
+              <label>报纸版面（可选，PDF 或图片，≤100MB）</label>
+              <input type="file" id="pubPaper" accept=".pdf,application/pdf,image/*">
+              <div class="hint-text">上传后前台详情页可直接内嵌翻阅 PDF 原版版面，列表中会带「报纸」标记</div>
+            </div>
+            <div class="field">
               <label>正文</label>
               <textarea name="content" id="pubContent" placeholder="请输入正文，段落之间空一行"></textarea>
             </div>
@@ -310,6 +315,11 @@
           <div class="cur-cover" id="edCurCover" style="display:none">
             <img id="edCurImg" alt="当前封面"><span class="hint-text">当前封面</span>
           </div>
+        </div>
+        <div class="field">
+          <label>报纸版面（PDF 或图片，不选择则保留原版面）</label>
+          <input type="file" id="edPaper" accept=".pdf,application/pdf,image/*">
+          <div class="hint-text" id="edCurPaper" style="display:none"></div>
         </div>
         <div class="field">
           <label class="check"><input type="checkbox" id="edTop"> 设为头条</label>
@@ -523,6 +533,16 @@
       } else {
         $('edCurCover').style.display = 'none';
       }
+      $('edPaper').value = '';
+      if (n.paperUrl) {
+        $('edCurPaper').style.display = '';
+        $('edCurPaper').innerHTML = '当前版面：' +
+          (n.paperType === 'pdf' ? '📄 PDF' : '🖼️ 图片') +
+          ' · <a href="' + n.paperUrl + '" target="_blank" rel="noopener">查看</a>' +
+          '（原始文件名：' + esc(n.paperName || '-') + '）';
+      } else {
+        $('edCurPaper').style.display = 'none';
+      }
       $('editMask').classList.add('show');
     });
   }
@@ -541,9 +561,11 @@
     fd.append('isTop', $('edTop').checked ? 1 : 0);
     var f = $('edCover').files[0];
     if (f) fd.append('cover', f);
+    var pf = $('edPaper').files[0];
+    if (pf) fd.append('paper', pf);
     fetch('/api/news/' + editingId, { method: 'PUT', body: fd }).then(function (r) {
       if (r.ok) { toast('保存成功'); closeEdit(); loadNews(state.page); }
-      else { toast('保存失败'); }
+      else { r.json().then(function (e) { toast(e.error || '保存失败'); }).catch(function () { toast('保存失败'); }); }
     });
   });
 
@@ -560,12 +582,14 @@
     fd.append('isTop', $('pubTop').checked ? 1 : 0);
     var f = $('pubCover').files[0];
     if (f) fd.append('cover', f);
+    var pf = $('pubPaper').files[0];
+    if (pf) fd.append('paper', pf);
     fetch('/api/news', { method: 'POST', body: fd }).then(function (r) {
       if (r.ok) {
         toast('发布成功');
         $('pubForm').reset();
         loadCategories();
-      } else { toast('发布失败'); }
+      } else { r.json().then(function (e) { toast(e.error || '发布失败'); }).catch(function () { toast('发布失败'); }); }
     });
   });
 

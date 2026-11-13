@@ -4,6 +4,8 @@ target/
 # 本地数据库与上传文件（首次启动自动生成/重建）
 data/
 uploads/
+# 上传过程的临时文件目录（与 uploads 同级）
+.uploads-tmp/
 
 # 日志
 *.log
