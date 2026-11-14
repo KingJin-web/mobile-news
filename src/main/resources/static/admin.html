@@ -111,6 +111,9 @@
   .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
   .tag.cat { background: #eef2ff; color: var(--blue); }
   .tag.top { background: #fdecec; color: var(--red); }
+  .tag.fmt-pdf { background: #fdecec; color: var(--red); }
+  .tag.fmt-txt { background: #edf3e4; color: #2c4426; }
+  .cover-thumb.book { width: 34px; height: 46px; }
   .op { white-space: nowrap; }
   .op a { color: var(--blue); cursor: pointer; margin-right: 10px; font-size: 12.5px; }
   .op a:hover { text-decoration: underline; }
@@ -160,6 +163,7 @@
     <nav class="nav">
       <a data-page="dashboard" class="active"><span class="ic">▤</span>数据看板</a>
       <a data-page="news"><span class="ic">▦</span>新闻管理</a>
+      <a data-page="books"><span class="ic">▨</span>图书管理</a>
       <a data-page="publish"><span class="ic">✎</span>发布新闻</a>
     </nav>
     <div class="foot"><a href="/" target="_blank">‹ 返回手机版前台</a></div>
@@ -233,6 +237,25 @@
           <span id="pageInfo">第 1 页</span>
           <button id="nextPage">下一页</button>
         </div>
+      </div>
+
+      <!-- 图书管理 -->
+      <div class="page" id="page-books">
+        <div class="toolbar">
+          <span class="total-hint" id="bookHint"></span>
+          <span class="spacer"></span>
+          <a class="btn ghost" href="/books.html" target="_blank">前台书架</a>
+          <button class="btn" id="btnAddBook">+ 上传图书</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th style="width:64px">ID</th><th style="width:56px">封面</th><th>书名</th>
+                <th style="width:110px">作者</th><th style="width:70px">格式</th>
+                <th style="width:90px">大小</th><th style="width:150px">上传时间</th><th style="width:160px">操作</th></tr>
+          </thead>
+          <tbody id="bookBody"></tbody>
+        </table>
+        <div class="empty" id="bookEmpty" style="display:none">还没有图书，点击右上角「上传图书」</div>
       </div>
 
       <!-- 发布新闻 -->
@@ -333,6 +356,44 @@
   </div>
 </div>
 
+<!-- 图书上传/编辑弹窗 -->
+<div class="modal-mask" id="bookMask">
+  <div class="modal">
+    <h3><span id="bookModalTitle">上传图书</span><span class="x" id="bookClose">×</span></h3>
+    <form id="bookForm" enctype="multipart/form-data">
+      <div class="form-panel" style="border:0;padding:0;max-width:none">
+        <div class="row2">
+          <div class="field">
+            <label>书名 <span class="req">*</span></label>
+            <input type="text" id="bkTitle" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label>作者</label>
+            <input type="text" id="bkAuthor" maxlength="40" placeholder="默认为：佚名">
+          </div>
+        </div>
+        <div class="field">
+          <label>封面图（可选）</label>
+          <input type="file" id="bkCover" accept="image/*">
+          <div class="cur-cover" id="bkCurCover" style="display:none">
+            <img id="bkCurImg" alt="当前封面"><span class="hint-text">当前封面</span>
+          </div>
+        </div>
+        <div class="field">
+          <label id="bkFileLabel">书籍文件（PDF 或 TXT）<span class="req">*</span></label>
+          <input type="file" id="bkFile" accept=".pdf,.txt,application/pdf,text/plain">
+          <div class="hint-text" id="bkCurFile" style="display:none"></div>
+          <div class="hint-text">PDF 按原版页面翻书阅读；TXT 自动识别 UTF-8/GBK 编码，按版面重新分页</div>
+        </div>
+      </div>
+      <div class="foot">
+        <button type="button" class="btn ghost" id="bookCancel">取消</button>
+        <button type="submit" class="btn" id="bookSubmit">上传</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -353,7 +414,7 @@
   function fmt(dt) { return dt || ''; }
 
   /* ---------- 页面切换 ---------- */
-  var titles = { dashboard: '数据看板', news: '新闻管理', publish: '发布新闻' };
+  var titles = { dashboard: '数据看板', news: '新闻管理', books: '图书管理', publish: '发布新闻' };
   function showPage(name) {
     document.querySelectorAll('.page').forEach(function (p) { p.classList.remove('show'); });
     $('page-' + name).classList.add('show');
@@ -363,6 +424,7 @@
     $('pageTitle').textContent = titles[name];
     if (name === 'dashboard') loadStats();
     if (name === 'news') loadNews(1);
+    if (name === 'books') loadBooks();
     if (name === 'publish') loadCategories();
   }
   document.querySelectorAll('.nav a').forEach(function (a) {
@@ -590,6 +652,127 @@
         $('pubForm').reset();
         loadCategories();
       } else { r.json().then(function (e) { toast(e.error || '发布失败'); }).catch(function () { toast('发布失败'); }); }
+    });
+  });
+
+  /* ---------- 图书管理 ---------- */
+  var bookCache = [];
+  var editingBookId = null;
+
+  function fmtSize(bytes) {
+    if (!bytes) return '-';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function loadBooks() {
+    fetch('/api/books').then(function (r) { return r.json(); }).then(function (books) {
+      bookCache = books || [];
+      $('bookHint').textContent = '共 ' + bookCache.length + ' 本';
+      $('bookEmpty').style.display = bookCache.length ? 'none' : '';
+      $('bookBody').innerHTML = bookCache.map(function (b) {
+        var cover = b.coverUrl
+          ? '<img class="cover-thumb book" src="' + esc(b.coverUrl) + '" alt="">'
+          : '<div class="no-cover">无图</div>';
+        return '<tr>' +
+          '<td>' + b.id + '</td>' +
+          '<td>' + cover + '</td>' +
+          '<td><div class="title-cell"><a href="/reader.html?id=' + b.id + '" target="_blank">' + esc(b.title) + '</a></div></td>' +
+          '<td>' + esc(b.author || '') + '</td>' +
+          '<td><span class="tag fmt-' + esc(b.fileType) + '">' + esc((b.fileType || '').toUpperCase()) + '</span></td>' +
+          '<td>' + fmtSize(b.fileSize) + '</td>' +
+          '<td>' + esc(fmt(b.createdAt)) + '</td>' +
+          '<td class="op">' +
+            '<a href="/reader.html?id=' + b.id + '" target="_blank">阅读</a>' +
+            '<a data-op="edit" data-id="' + b.id + '">编辑</a>' +
+            '<a data-op="del" data-id="' + b.id + '" class="danger">删除</a>' +
+          '</td></tr>';
+      }).join('');
+    });
+  }
+
+  $('bookBody').addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-op]');
+    if (!a) return;
+    var id = a.dataset.id;
+    if (a.dataset.op === 'del') {
+      if (!confirm('确定删除这本书吗？书籍文件会一并删除，不可恢复。')) return;
+      fetch('/api/books/' + id, { method: 'DELETE' }).then(function (r) {
+        if (r.ok) { toast('已删除'); loadBooks(); }
+      });
+    } else if (a.dataset.op === 'edit') {
+      openBookModal(bookCache.filter(function (b) { return String(b.id) === String(id); })[0]);
+    }
+  });
+
+  function openBookModal(book) {
+    editingBookId = book ? book.id : null;
+    $('bookModalTitle').textContent = book ? '编辑图书' : '上传图书';
+    $('bookSubmit').textContent = book ? '保存修改' : '上传';
+    $('bkTitle').value = book ? (book.title || '') : '';
+    $('bkAuthor').value = book ? (book.author || '') : '';
+    $('bkCover').value = '';
+    $('bkFile').value = '';
+    if (book && book.coverUrl) {
+      $('bkCurCover').style.display = '';
+      $('bkCurImg').src = book.coverUrl;
+    } else {
+      $('bkCurCover').style.display = 'none';
+    }
+    $('bkFileLabel').innerHTML = book
+      ? '书籍文件（PDF 或 TXT，不选择则保留原文件）'
+      : '书籍文件（PDF 或 TXT）<span class="req">*</span>';
+    if (book) {
+      $('bkCurFile').style.display = '';
+      $('bkCurFile').innerHTML = '当前文件：' +
+        (book.fileType === 'pdf' ? '📄 PDF' : '📄 TXT') +
+        ' · <a href="' + esc(book.fileUrl) + '" target="_blank" rel="noopener">查看</a>' +
+        '（' + esc(book.fileName || '-') + '，' + fmtSize(book.fileSize) + '）';
+    } else {
+      $('bkCurFile').style.display = 'none';
+    }
+    $('bookMask').classList.add('show');
+  }
+  function closeBookModal() { $('bookMask').classList.remove('show'); editingBookId = null; }
+  $('btnAddBook').addEventListener('click', function () { openBookModal(null); });
+  $('bookClose').addEventListener('click', closeBookModal);
+  $('bookCancel').addEventListener('click', closeBookModal);
+
+  $('bookForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var title = $('bkTitle').value.trim();
+    if (!title) { toast('请填写书名'); return; }
+    var file = $('bkFile').files[0];
+    if (!editingBookId && !file) { toast('请选择书籍文件（PDF 或 TXT）'); return; }
+
+    var fd = new FormData();
+    fd.append('title', title);
+    fd.append('author', $('bkAuthor').value.trim());
+    var cf = $('bkCover').files[0];
+    if (cf) fd.append('cover', cf);
+    if (file) fd.append('file', file);
+
+    var btn = $('bookSubmit');
+    btn.disabled = true;
+    btn.textContent = '上传中…';
+    var url = editingBookId ? '/api/books/' + editingBookId : '/api/books';
+    var method = editingBookId ? 'PUT' : 'POST';
+    fetch(url, { method: method, body: fd }).then(function (r) {
+      btn.disabled = false;
+      btn.textContent = editingBookId ? '保存修改' : '上传';
+      if (r.ok) {
+        toast(editingBookId ? '保存成功' : '上传成功');
+        closeBookModal();
+        loadBooks();
+      } else {
+        r.json().then(function (e2) { toast(e2.error || '操作失败'); })
+          .catch(function () { toast('操作失败'); });
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      btn.textContent = editingBookId ? '保存修改' : '上传';
+      toast('网络错误，请重试');
     });
   });
 

@@ -48,6 +48,9 @@ public class FileStorage {
     /** 报纸版面允许的扩展名 */
     public static final List<String> PAPER_EXTS = List.of(".pdf", ".jpg", ".png", ".gif", ".webp");
 
+    /** 图书允许的扩展名 */
+    public static final List<String> BOOK_EXTS = List.of(".pdf", ".txt");
+
     private final Path root;
     private final Path tmpDir;
 
@@ -75,10 +78,52 @@ public class FileStorage {
      * @param allowedExt 允许的扩展名小写列表（含点）
      */
     public Stored save(MultipartFile file, String subdir, List<String> allowedExt) throws IOException {
+        return save(file, subdir, allowedExt, null);
+    }
+
+    /**
+     * 保存上传文件（带大小上限）。
+     *
+     * @param maxBytes 允许的最大字节数，null 表示不限（仅受全局 multipart 上限约束）
+     */
+    public Stored save(MultipartFile file, String subdir, List<String> allowedExt,
+                       Long maxBytes) throws IOException {
         if (file == null || file.isEmpty()) {
             return null;
         }
-        String original = cleanName(file.getOriginalFilename());
+        if (maxBytes != null && file.getSize() > maxBytes) {
+            throw new IllegalArgumentException(
+                    "文件过大：" + file.getOriginalFilename() + "（上限 " + (maxBytes / 1024 / 1024) + "MB）");
+        }
+        return store(cleanName(file.getOriginalFilename()), subdir, allowedExt, tmp -> {
+            try (InputStream in = file.getInputStream()) {
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            }
+        });
+    }
+
+    /**
+     * 保存内存中的字节内容（用于内置示例数据等场景）。
+     */
+    public Stored saveBytes(byte[] data, String originalName, String subdir,
+                            List<String> allowedExt, Long maxBytes) throws IOException {
+        if (data == null || data.length == 0) {
+            return null;
+        }
+        if (maxBytes != null && data.length > maxBytes) {
+            throw new IllegalArgumentException("文件过大（上限 " + (maxBytes / 1024 / 1024) + "MB）");
+        }
+        return store(cleanName(originalName), subdir, allowedExt,
+                tmp -> Files.write(tmp, data));
+    }
+
+    @FunctionalInterface
+    private interface TmpWriter {
+        void write(Path tmp) throws IOException;
+    }
+
+    private Stored store(String original, String subdir, List<String> allowedExt,
+                         TmpWriter writer) throws IOException {
         String ext = extOf(original);
         if (!allowedExt.contains(ext)) {
             throw new IllegalArgumentException(
@@ -89,9 +134,7 @@ public class FileStorage {
         Path tmp = Files.createTempFile(tmpDir, "up-", ".part");
         try {
             // 流式复制：字节不经过堆内存
-            try (InputStream in = file.getInputStream()) {
-                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
-            }
+            writer.write(tmp);
             long size = Files.size(tmp);
             if (size <= 0) {
                 throw new IllegalArgumentException("上传文件内容为空：" + original);
@@ -127,6 +170,17 @@ public class FileStorage {
             log.warn("删除上传文件失败 {}: {}", p, e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * 按访问 URL 读取文件内容（含路径穿越校验）。文件不存在时返回 null。
+     */
+    public byte[] readByUrl(String url) throws IOException {
+        Path p = pathOf(url);
+        if (p == null || !Files.exists(p)) {
+            return null;
+        }
+        return Files.readAllBytes(p);
     }
 
     private Path pathOf(String url) {

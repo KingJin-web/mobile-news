@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图书室 - 掌上新闻</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  /* ===== 图书室 ===== */
+  .shelf {
+    padding: 16px var(--pad) 32px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 20px 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .book-card { text-decoration: none; color: var(--text); display: block; }
+  .cover-wrap {
+    aspect-ratio: 3 / 4;
+    border-radius: 2px 6px 6px 2px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 2px 3px 8px rgba(40, 50, 30, .28);
+    transition: transform .18s ease, box-shadow .18s ease;
+    background: linear-gradient(135deg, #2c4426 0%, #1d3018 100%);
+  }
+  .book-card:hover .cover-wrap { transform: translateY(-4px); box-shadow: 3px 8px 16px rgba(40,50,30,.35); }
+  .cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* 无封面时的占位书皮 */
+  .cover-ph {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    padding: 10% 12%;
+    box-sizing: border-box;
+    border-left: 8px solid rgba(0,0,0,.25);
+    position: relative;
+  }
+  .cover-ph::after {
+    content: ""; position: absolute; inset: 7px;
+    border: 1px solid rgba(201,162,39,.55); pointer-events: none;
+  }
+  .cover-ph .star { color: #e2c668; font-size: 20px; margin-bottom: 10%; }
+  .cover-ph .t {
+    color: #f5f3e6; font-size: 16px; font-weight: 700; line-height: 1.45;
+    letter-spacing: 1px; flex: 1;
+    display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .cover-ph .a { color: #cfc9b2; font-size: 11px; margin-top: 8px; letter-spacing: 1px; }
+
+  .book-meta { padding: 8px 2px 0; }
+  .book-meta .bt {
+    font-size: 14px; font-weight: 600; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .book-meta .bs { font-size: 12px; color: var(--text3); margin-top: 3px; display: flex; align-items: center; gap: 6px; }
+  .fmt-badge {
+    font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 2px; letter-spacing: .5px;
+  }
+  .fmt-badge.pdf { background: #c80000; color: #fff; }
+  .fmt-badge.txt { background: #2c4426; color: #f5f3e6; border: 1px solid rgba(201,162,39,.5); }
+
+  .shelf-empty { grid-column: 1 / -1; text-align: center; color: var(--text3); padding: 60px 0; font-size: 14px; }
+
+  @media (max-width: 480px) {
+    .shelf { grid-template-columns: repeat(2, 1fr); gap: 16px 12px; }
+    .cover-ph .t { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="topbar">
+    <a class="back" href="/">‹</a>
+    <span class="t">图书室</span>
+    <span class="spacer"></span>
+    <a href="/search.html" title="搜索" style="color:#e6e0c8;text-decoration:none;font-size:18px">🔍</a>
+  </div>
+
+  <div class="shelf" id="shelf">
+    <div class="shelf-empty">加载中…</div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function fmtSize(bytes) {
+    if (!bytes) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  fetch('/api/books').then(function (r) { return r.json(); }).then(function (books) {
+    var shelf = document.getElementById('shelf');
+    if (!books || !books.length) {
+      shelf.innerHTML = '<div class="shelf-empty">书架还是空的，请到后台「图书管理」上传 PDF / TXT 书籍</div>';
+      return;
+    }
+    shelf.innerHTML = books.map(function (b) {
+      var cover = b.coverUrl
+        ? '<img src="' + esc(b.coverUrl) + '" alt="" loading="lazy">'
+        : '<div class="cover-ph"><div class="star">★</div><div class="t">' + esc(b.title) + '</div><div class="a">' + esc(b.author || '') + '</div></div>';
+      var badge = '<span class="fmt-badge ' + esc(b.fileType) + '">' + esc((b.fileType || '').toUpperCase()) + '</span>';
+      return '<a class="book-card" href="/reader.html?id=' + b.id + '">' +
+        '<div class="cover-wrap">' + cover + '</div>' +
+        '<div class="book-meta"><div class="bt">' + esc(b.title) + '</div>' +
+        '<div class="bs">' + badge + '<span>' + esc(b.author || '') + '</span><span>' + fmtSize(b.fileSize) + '</span></div>' +
+        '</div></a>';
+    }).join('');
+  }).catch(function () {
+    document.getElementById('shelf').innerHTML = '<div class="shelf-empty">加载失败，请稍后重试</div>';
+  });
+})();
+</script>
+</body>
+</html>

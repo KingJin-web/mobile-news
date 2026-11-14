@@ -1,5 +1,6 @@
 package com.example.news.config;
 
+import com.example.news.service.BookService;
 import com.example.news.service.NewsService;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -15,9 +16,11 @@ public class StartupInit {
     private static final Logger log = LoggerFactory.getLogger(StartupInit.class);
 
     private final NewsService newsService;
+    private final BookService bookService;
 
-    public StartupInit(NewsService newsService) {
+    public StartupInit(NewsService newsService, BookService bookService) {
         this.newsService = newsService;
+        this.bookService = bookService;
     }
 
     @PostConstruct
@@ -25,5 +28,6 @@ public class StartupInit {
         // 打印实际生效的数据目录，便于部署时排查路径问题
         log.info("数据根目录: {}（数据库: data/news.db，上传目录: uploads/）", AppPaths.home());
         newsService.init();
+        bookService.init();
     }
 }
