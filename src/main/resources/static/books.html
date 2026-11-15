@@ -6,6 +6,22 @@
 <title>图书室 - 掌上新闻</title>
 <link rel="stylesheet" href="/css/style.css">
 <style>
+  /* ===== 顶栏（原 .topbar 无样式定义，补齐为军绿顶栏） ===== */
+  .topbar {
+    background: linear-gradient(180deg, var(--army) 0%, var(--army-dark) 100%);
+    border-bottom: 2px solid var(--gold);
+    color: #f5f3e6;
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 12px;
+    position: sticky; top: 0; z-index: 20;
+  }
+  .topbar .back { color: #f5f3e6; text-decoration: none; font-size: 22px; line-height: 1; padding: 2px 8px; flex: none; }
+  .topbar .back:hover { background: rgba(255,255,255,.08); }
+  .topbar .t { font-size: 16px; font-weight: 600; letter-spacing: 2px; }
+  .topbar .spacer { flex: 1; }
+  .topbar .ico { color: #e6e0c8; text-decoration: none; font-size: 18px; padding: 3px 5px; flex: none; }
+  .topbar .ico:hover { background: rgba(255,255,255,.08); }
+
   /* ===== 图书室 ===== */
   .shelf {
     padding: 16px var(--pad) 32px;
@@ -78,7 +94,8 @@
     <a class="back" href="/">‹</a>
     <span class="t">图书室</span>
     <span class="spacer"></span>
-    <a href="/search.html" title="搜索" style="color:#e6e0c8;text-decoration:none;font-size:18px">🔍</a>
+    <a class="ico" href="/search.html" title="搜索">🔍</a>
+    <a class="ico" href="/admin.html" title="管理">☰</a>
   </div>
 
   <div class="shelf" id="shelf">

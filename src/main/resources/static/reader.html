@@ -37,6 +37,12 @@
     padding: 4px 8px; border: 1px solid rgba(201,162,39,.4); border-radius: 2px;
   }
   .rd-top .back:hover { background: rgba(255,255,255,.08); }
+  .rd-top .nav-ico {
+    color: #e6e0c8; text-decoration: none; font-size: 17px; line-height: 1;
+    padding: 4px 7px; border: 1px solid rgba(201,162,39,.4); border-radius: 2px;
+    flex: none;
+  }
+  .rd-top .nav-ico:hover { background: rgba(255,255,255,.08); }
   .rd-top .title {
     font-size: 15px; font-weight: 600; letter-spacing: 1px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;
@@ -57,10 +63,10 @@
       radial-gradient(ellipse at 50% 30%, rgba(60,80,45,.35), transparent 70%),
       #141a10;
   }
-  .book { position: relative; }
+  .book { position: relative; perspective: 2200px; }
 
   /* ===== 叶子（一页纸，正反面） ===== */
-  .leaf { position: absolute; top: 0; height: 100%; will-change: transform; }
+  .leaf { position: absolute; top: 0; height: 100%; will-change: transform; transform-style: preserve-3d; }
   .face {
     position: absolute; inset: 0; overflow: hidden;
     backface-visibility: hidden; -webkit-backface-visibility: hidden;
@@ -84,17 +90,17 @@
     text-align: center; font-size: 11px; color: #9a8f68; letter-spacing: 2px;
   }
 
-  /* TXT 排版 */
-  .ptext { font-size: 16.5px; line-height: 1.95; text-align: justify; }
+  /* TXT 排版（--fs 为缩放倍率，由 JS 写在 .book 上） */
+  .ptext { font-size: calc(16.5px * var(--fs, 1)); line-height: 1.95; text-align: justify; }
   .ptext .para { text-indent: 2em; margin: 0; }
   .ptext .blank { height: 1em; }
   .ptext .chapter {
-    text-indent: 0; text-align: center; font-weight: 700; font-size: 18px;
+    text-indent: 0; text-align: center; font-weight: 700; font-size: calc(18px * var(--fs, 1));
     color: #5c4d1e; margin: .2em 0 .8em; letter-spacing: 2px;
   }
 
   /* PDF 页 */
-  .pdf-holder { position: absolute; inset: 10px; display: flex; align-items: center; justify-content: center; }
+  .pdf-holder { position: absolute; inset: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .pdf-holder canvas { max-width: 100%; max-height: 100%; box-shadow: 0 1px 6px rgba(60,50,20,.25); }
   .pdf-loading { color: #9a8f68; font-size: 13px; letter-spacing: 2px; }
 
@@ -108,11 +114,27 @@
   /* ===== 底栏 ===== */
   .rd-foot {
     height: 46px; flex: none;
-    display: flex; align-items: center; justify-content: center; gap: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px; gap: 8px;
     background: var(--army-dark); border-top: 1px solid rgba(201,162,39,.4);
     font-size: 12px; color: #b9b394; letter-spacing: 1px;
   }
-  .rd-foot .pg { font-variant-numeric: tabular-nums; color: #e2c668; }
+  .rd-foot .pg { font-variant-numeric: tabular-nums; color: #e2c668; flex: 1; text-align: center; }
+  .rd-foot .hint { display: none; }
+  @media (min-width: 560px) { .rd-foot .hint { display: block; } }
+  .zgroup { display: flex; align-items: center; gap: 6px; flex: none; }
+  .zbtn {
+    width: 30px; height: 30px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(201,162,39,.4); border-radius: 2px;
+    background: rgba(255,255,255,.06); color: #e2c668;
+    font-size: 15px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .zbtn:hover { background: rgba(255,255,255,.16); }
+  .zval {
+    min-width: 44px; text-align: center; color: #e2c668; cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
 
   /* ===== 加载 / 错误 ===== */
   .overlay {
@@ -139,13 +161,19 @@
     <input id="jumpInput" inputmode="numeric" placeholder="页码">
     <span id="jumpTotal"></span>
   </div>
+  <a class="nav-ico" href="/" title="返回首页">🏠</a>
 </header>
 
 <div class="stage" id="stage"></div>
 
 <footer class="rd-foot">
-  <span>点击两侧 / 拖动翻页，键盘 ← →</span>
+  <div class="zgroup">
+    <div class="zbtn" id="zOut" title="缩小（键盘 -）">−</div>
+    <div class="zval" id="zval" title="恢复 100%（键盘 0）">100%</div>
+    <div class="zbtn" id="zIn" title="放大（键盘 +）">＋</div>
+  </div>
   <span class="pg" id="pgInfo"></span>
+  <span class="hint">点击两侧 / 拖动翻页，键盘 ← →</span>
 </footer>
 
 <div class="overlay" id="overlay">
@@ -190,6 +218,14 @@
   var current = 0;          // 已翻过的叶子数（双页）/ 当前页码（单页）
   var animating = false;
   var leafW = 0, leafH = 0;
+
+  /* ---------- 缩放状态 ---------- */
+  var zoom = 1;
+  try {
+    var z0 = parseFloat(localStorage.getItem('rdZoom'));
+    if (z0 > 0) zoom = z0;
+  } catch (e) { /* 隐私模式等无法访问 localStorage */ }
+  var Z_MIN = 0.75, Z_MAX = 2.5;
 
   /* ---------- 动画驱动（rAF，角度与阴影同步） ---------- */
   function easeInOut(t) { return t < .5 ? 2 * t * t : -1 + (4 - 2 * t) * t; }
@@ -347,9 +383,14 @@
     if (e.target && e.target.tagName === 'INPUT') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); flipForward(); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); flipBack(); }
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(zoom * 1.2); }
+    if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(zoom / 1.2); }
+    if (e.key === '0') { e.preventDefault(); setZoom(1); }
   });
   var wheelLock = 0;
   stage.addEventListener('wheel', function (e) {
+    // 放大后的 PDF 页内允许滚轮平移浏览
+    if (bookType === 'pdf' && zoom > 1.01) return;
     e.preventDefault();
     var now = Date.now();
     if (now - wheelLock < 500) return;
@@ -383,6 +424,37 @@
     }
   });
 
+  /* ---------- 缩放 ---------- */
+  function txtAnchor() {
+    var curPageIdx = mode === 'double' ? current * 2 : current;
+    var pg = txtPageObjs && txtPageObjs[Math.min(curPageIdx, totalPages - 1)];
+    if (pg) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = pg.html;
+      return (tmp.textContent || '').slice(0, 24);
+    }
+    return null;
+  }
+
+  function setZoom(z) {
+    z = Math.max(Z_MIN, Math.min(Z_MAX, Math.round(z * 100) / 100));
+    if (z === zoom) return;
+    zoom = z;
+    try { localStorage.setItem('rdZoom', String(zoom)); } catch (e) {}
+    $('zval').textContent = Math.round(zoom * 100) + '%';
+    if (!pages.length) return;
+    if (bookType === 'txt') {
+      rebuildTxt(txtAnchor());        // 重新排版并保持阅读位置
+    } else {
+      rendering = {};                 // 丢弃已渲染缓存，按新倍率重渲染
+      buildBook();
+    }
+  }
+  $('zval').textContent = Math.round(zoom * 100) + '%';
+  $('zIn').addEventListener('click', function () { setZoom(zoom * 1.2); });
+  $('zOut').addEventListener('click', function () { setZoom(zoom / 1.2); });
+  $('zval').addEventListener('click', function () { setZoom(1); });
+
   /* ================= 书本构建 ================= */
   function computeSize() {
     var sw = stage.clientWidth, sh = stage.clientHeight;
@@ -406,6 +478,8 @@
     bookEl.className = 'book';
     bookEl.style.width = (mode === 'double' ? leafW * 2 : leafW) + 'px';
     bookEl.style.height = leafH + 'px';
+    bookEl.style.perspective = Math.round(leafW * 4.5) + 'px';
+    bookEl.style.setProperty('--fs', zoom);        // TXT 字号缩放
     stage.appendChild(bookEl);
 
     if (mode === 'double') {
@@ -509,10 +583,13 @@
       var boxH = holder.clientHeight || (leafH - 20);
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
       var v1 = page.getViewport({ scale: 1 });
-      var scale = Math.min(boxW / v1.width, boxH / v1.height) * dpr;
+      var scale = Math.min(boxW / v1.width, boxH / v1.height) * dpr * zoom;
       var viewport = page.getViewport({ scale: scale });
       var canvas = document.createElement('canvas');
       canvas.width = viewport.width; canvas.height = viewport.height;
+      // 显式 CSS 尺寸：缩放 >1 时页面可滚动平移
+      canvas.style.width = (viewport.width / dpr) + 'px';
+      canvas.style.height = (viewport.height / dpr) + 'px';
       return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise
         .then(function () { return canvas; });
     });
@@ -522,9 +599,22 @@
   function mountCanvas(canvas, holder) {
     if (!holder.isConnected) return;
     holder.innerHTML = '';
-    canvas.style.maxWidth = '100%';
-    canvas.style.maxHeight = '100%';
-    holder.appendChild(canvas);
+    if (zoom > 1.01) {
+      holder.style.overflow = 'auto';
+      holder.style.justifyContent = 'flex-start';
+      holder.style.alignItems = 'flex-start';
+      canvas.style.maxWidth = 'none';
+      canvas.style.maxHeight = 'none';
+      holder.appendChild(canvas);
+      // 初始定位到页面中心
+      holder.scrollLeft = Math.max(0, (holder.scrollWidth - holder.clientWidth) / 2);
+      holder.scrollTop = Math.max(0, (holder.scrollHeight - holder.clientHeight) / 2);
+    } else {
+      holder.style.overflow = 'hidden';
+      canvas.style.maxWidth = '100%';
+      canvas.style.maxHeight = '100%';
+      holder.appendChild(canvas);
+    }
   }
 
   /* ================= TXT 分页 ================= */
@@ -561,6 +651,7 @@
       document.body.appendChild(measurer);
     }
     measurer.style.width = maxW + 'px';
+    measurer.style.fontSize = (16.5 * zoom) + 'px';   // 与 .ptext 缩放保持一致
     measurer.innerHTML = '';
 
     var pages = [], cur = [], lastBlank = false;
@@ -637,16 +728,8 @@
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function () {
       if (!pages.length) return;
-      var anchor = null;
       if (bookType === 'txt') {
-        var curPageIdx = mode === 'double' ? current * 2 : current;
-        var pg = txtPageObjs && txtPageObjs[Math.min(curPageIdx, totalPages - 1)];
-        if (pg) {
-          var tmp = document.createElement('div');
-          tmp.innerHTML = pg.html;
-          anchor = (tmp.textContent || '').slice(0, 24);
-        }
-        rebuildTxt(anchor);
+        rebuildTxt(txtAnchor());
       } else {
         rendering = {};
         buildBook();
