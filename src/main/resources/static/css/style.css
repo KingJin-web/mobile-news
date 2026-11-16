@@ -119,9 +119,19 @@ html, body {
   width: 26px; height: 3px;
   background: linear-gradient(90deg, var(--red) 60%, var(--gold) 100%);
 }
-/* 「更多 ▾」按钮：固定在最右侧 */
-.tab.more-btn {
+/* 「每日阅读」图书室入口：常驻最右侧，与新闻分类区分开 */
+.tab.tab-read {
   margin-left: auto;
+  color: var(--army);
+  font-weight: 700;
+  background: linear-gradient(180deg, #f7f5e8, #ebe7d1);
+  border-left: 1px solid #d8d4c0;
+  box-shadow: inset 0 -2px 0 rgba(201, 162, 39, .6);
+}
+.tab.tab-read:hover { color: var(--red); background: linear-gradient(180deg, #fff, #f0eddb); }
+/* 「更多 ▾」按钮：紧贴最右侧（右侧定位由 .tab-read 的 auto 外边距完成） */
+.tab.more-btn {
+  margin-left: 0;
   color: var(--army);
   font-size: 14px;
   padding-left: 12px;
@@ -540,4 +550,14 @@ html, body {
 
   .detail-body h1 { font-size: 32px; }
   .detail-content p { font-size: 20px; }
+}
+
+/* ===== 「每日阅读」入口 ===== */
+.tab.tab-read .rd-ico { font-size: .95em; }
+.tab.tab-read .rd-txt { margin-left: 3px; }
+
+/* 窄屏：只保留 📖 图标，把宽度让给新闻分类标签 */
+@media (max-width: 520px) {
+  .tab.tab-read { padding-left: 12px; padding-right: 12px; }
+  .tab.tab-read .rd-txt { display: none; }
 }

@@ -104,7 +104,28 @@
     });
   }
 
-  /* 分类标签：「全部」置最前，放得下的自动适配屏幕，放不下的收进「更多」下拉 */
+  /* 「每日阅读」：特殊入口，排在最后一个分类之后，点击进入图书室，不参与新闻筛选 */
+  var READ_TAB = '每日阅读';
+
+  function tabHref(c) {
+    return c === READ_TAB ? '/books.html' : '/?category=' + encodeURIComponent(c);
+  }
+  function tabLabel(c) {
+    return c === READ_TAB ? '每日阅读' : esc(c);
+  }
+  /* 图书室入口内容：窄屏只留 📖 图标（样式控制），宽屏显示完整文字 */
+  function readTabInner() {
+    return '<span class="rd-ico">📖</span><span class="rd-txt">每日阅读</span>';
+  }
+  function tabClass(c) {
+    var cls = 'tab';
+    if (c === READ_TAB) cls += ' tab-read';
+    if (c === state.category) cls += ' active';
+    return cls;
+  }
+
+  /* 分类标签：「全部」置最前，放得下的自动适配屏幕，放不下的收进「更多」下拉；
+     「每日阅读」常驻最右侧（不参与溢出计算，窄屏也始终可见） */
   function renderTabs(cats) {
     var all = ['全部'].concat(cats || []);
     var W = $tabs.clientWidth || 375;
@@ -114,24 +135,29 @@
     all.forEach(function (c) {
       probe += '<a class="tab tab-probe" href="#">' + esc(c) + '</a>';
     });
+    probe += '<a class="tab tab-read tab-probe" href="#">' + readTabInner() + '</a>';
     probe += '<button class="tab more-btn tab-probe" type="button">更多 ▾</button>';
     $tabs.innerHTML = probe;
 
     var nodes = $tabs.querySelectorAll('.tab-probe');
-    var widths = [], total = 0, moreW = 0;
+    var widths = [], total = 0, readW = 0, moreW = 0;
     for (var i = 0; i < nodes.length; i++) {
       var w = nodes[i].offsetWidth;
-      if (i < all.length) { widths.push(w); total += w; } else { moreW = w; }
+      if (i < all.length) { widths.push(w); total += w; }
+      else if (i === all.length) { readW = w; }
+      else { moreW = w; }
     }
 
     var shown = [], hidden = [];
-    if (total <= W) {
+    if (total + readW <= W) {
       shown = all;
     } else {
+      // 给「每日阅读」和可能出现的「更多」留出位置
+      var avail = W - readW - moreW;
       var used = 0;
       for (var j = 0; j < all.length; j++) {
         // 至少保证「全部」+ 一个分类可见
-        if (used + widths[j] + moreW <= W || shown.length < 2) {
+        if (used + widths[j] <= avail || shown.length < 2) {
           shown.push(all[j]);
           used += widths[j];
         } else {
@@ -142,9 +168,10 @@
 
     var html = '';
     shown.forEach(function (c) {
-      var cls = c === state.category ? 'tab active' : 'tab';
-      html += '<a class="' + cls + '" href="/?category=' + encodeURIComponent(c) + '">' + esc(c) + '</a>';
+      html += '<a class="' + tabClass(c) + '" href="' + tabHref(c) + '">' + tabLabel(c) + '</a>';
     });
+    // 常驻入口：始终排在最右（「更多」之前）
+    html += '<a class="tab tab-read" href="/books.html" title="每日阅读 · 图书室">' + readTabInner() + '</a>';
 
     if (hidden.length) {
       var mActive = hidden.indexOf(state.category) > -1;
@@ -157,7 +184,7 @@
       panel.className = 'more-panel';      var ph = '';
       hidden.forEach(function (c) {
         var cls = c === state.category ? 'active' : '';
-        ph += '<a class="' + cls + '" href="/?category=' + encodeURIComponent(c) + '">' + esc(c) + '</a>';
+        ph += '<a class="' + cls + '" href="' + tabHref(c) + '">' + tabLabel(c) + '</a>';
       });
       panel.innerHTML = ph;
       $tabs.appendChild(panel);
