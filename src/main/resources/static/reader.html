@@ -97,6 +97,7 @@
   /* TXT 排版（整书缩放：书页与文字一起放大，无需按倍率重排） */
   .ptext { font-size: 16.5px; line-height: 1.95; text-align: justify; }
   .ptext .para { text-indent: 2em; margin: 0; }
+  .ptext .para.cont { text-indent: 0; }   /* 长段落跨页后的续段不再缩进 */
   .ptext .blank { height: 1em; }
   .ptext .chapter {
     text-indent: 0; text-align: center; font-weight: 700; font-size: 18px;
@@ -481,12 +482,7 @@
   function txtAnchor() {
     var curPageIdx = mode === 'double' ? current * 2 : current;
     var pg = txtPageObjs && txtPageObjs[Math.min(curPageIdx, totalPages - 1)];
-    if (pg) {
-      var tmp = document.createElement('div');
-      tmp.innerHTML = pg.html;
-      return (tmp.textContent || '').slice(0, 24);
-    }
-    return null;
+    return pg ? (pg.plain || '').slice(0, 24) : null;
   }
 
   function setZoom(z) {
@@ -704,68 +700,95 @@
   }
 
   var measurer = null;
+
+  /* 分页：measurer 复用 .ptext 样式，确保测量结果与书页真实排版完全一致
+     （首行缩进、章节字号、空行高度都会影响实际占高，测量缺失会导致每页底部溢出被裁掉） */
   function paginate(paragraphs) {
     var maxW = leafW - 48;                 // .page-pad 左右 padding 24*2
-    var maxH = leafH - 66;                 // 上 26 + 下 40
+    var maxH = leafH - 66 - 2;             // 上 26 + 下 40，另留 2px 亚像素余量
     if (!measurer) {
       measurer = document.createElement('div');
-      measurer.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;' +
-        'font-size:16.5px;line-height:1.95;text-align:justify;';
+      measurer.className = 'ptext';
+      measurer.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;overflow:hidden;';
       document.body.appendChild(measurer);
     }
     measurer.style.width = maxW + 'px';
     measurer.innerHTML = '';
 
-    var pages = [], cur = [], lastBlank = false;
+    var pages = [], cur = [];
 
-    function nodeOf(p) {
+    function nodeOf(t, cls) {
       var d = document.createElement('div');
-      if (p === '') { d.className = 'blank'; }
-      else {
-        d.className = /^第[0-9一二三四五六七八九十百千]{1,8}[章节回部卷]/.test(p) ? 'chapter' : 'para';
-        d.textContent = p;
-      }
+      d.className = cls;
+      if (t) d.textContent = t;
       return d;
     }
-    function fits(p) {
-      var d = nodeOf(p);
+    function fitsNode(t, cls) {
+      var d = nodeOf(t, cls);
       measurer.appendChild(d);
       var ok = measurer.scrollHeight <= maxH;
-      if (!ok) measurer.removeChild(d);
+      measurer.removeChild(d);
       return ok;
+    }
+    function commit(t, cls) {
+      measurer.appendChild(nodeOf(t, cls));
+      cur.push({ t: t, c: cls });
     }
     function flush() {
       if (cur.length) { pages.push(cur); cur = []; measurer.innerHTML = ''; }
     }
+    /* 整段放不下：二分求当前页还能容纳的最长前缀 */
+    function maxPrefix(t, cls) {
+      var lo = 1, hi = t.length - 1, best = 0;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (fitsNode(t.slice(0, mid), cls)) { best = mid; lo = mid + 1; } else { hi = mid - 1; }
+      }
+      return best;
+    }
+    /* 尽量在标点/空格处断开，避免把词句切碎 */
+    function softBreak(t, n) {
+      if (n >= t.length) return n;
+      var from = Math.max(1, Math.floor(n * 0.6));
+      for (var i = n; i >= from; i--) {
+        if (/[。！？…；，、：,.!?;:\s”』」）】]/.test(t.charAt(i - 1))) return i;
+      }
+      return n;
+    }
+    function headingCls(t) {
+      return /^第[0-9一二三四五六七八九十百千]{1,8}[章节回部卷]/.test(t) ? 'chapter' : 'para';
+    }
 
+    var lastBlank = false;
     paragraphs.forEach(function (p) {
-      if (p === '' && lastBlank) return;               // 连续空行合并
-      lastBlank = (p === '');
       if (p === '') {
-        if (!cur.length) return;                     // 页首不留空行
-        if (!fits('')) flush();                      // 放不下就舍弃跨页空行
-        else cur.push('');
+        if (lastBlank) return;                     // 连续空行合并
+        lastBlank = true;
+        if (!cur.length) return;                   // 页首不留空行
+        if (fitsNode('', 'blank')) commit('', 'blank');
+        else flush();                              // 空行跨页则丢弃
         return;
       }
-      if (fits(p)) { cur.push(p); return; }
-      // 整段放不下：切小块逐块填
-      var rest = p;
-      var CH = 60;
+      lastBlank = false;
+
+      var cls = headingCls(p), rest = p;
       while (rest.length) {
-        var piece = rest.slice(0, CH);
-        rest = rest.slice(CH);
-        if (fits(piece)) { cur.push(piece); }
-        else {
+        if (fitsNode(rest, cls)) { commit(rest, cls); break; }
+        var n = maxPrefix(rest, cls);
+        if (n > 0) {
+          n = softBreak(rest, n);
+          commit(rest.slice(0, n), cls);           // 前半段留在当前页
+          rest = rest.slice(n);
+          flush();                                 // 本页已满，换页继续
+        } else if (!cur.length) {
+          // 极端：整页也放不下一个字（书页过小），硬放 1 字防死循环
+          commit(rest.charAt(0), cls);
+          rest = rest.slice(1);
           flush();
-          if (!fits(piece)) {                        // 极端：单块超页，硬截
-            while (piece.length && !fits(piece)) {
-              var half = piece.slice(0, Math.max(1, piece.length >> 1));
-              rest = piece.slice(Math.max(1, piece.length >> 1)) + rest;
-              piece = half;
-            }
-            cur.push(piece);
-          } else { cur.push(piece); }
+        } else {
+          flush();                                 // 剩余空间连一个字都放不下，换页重试
         }
+        cls = 'para cont';                         // 后续片段：不算章节标题、不再首行缩进
       }
     });
     flush();
@@ -774,13 +797,13 @@
 
   function pagesToHtml(pgs) {
     return pgs.map(function (list) {
-      return {
-        html: list.map(function (p) {
-          if (p === '') return '<div class="blank"></div>';
-          var cls = /^第[0-9一二三四五六七八九十百千]{1,8}[章节回部卷]/.test(p) ? 'chapter' : 'para';
-          return '<div class="' + cls + '">' + esc(p) + '</div>';
-        }).join('')
-      };
+      var html = '', plain = '';
+      list.forEach(function (n) {
+        if (!n.t) { html += '<div class="blank"></div>'; return; }
+        html += '<div class="' + n.c + '">' + esc(n.t) + '</div>';
+        plain += n.t;
+      });
+      return { html: html, plain: plain };
     });
   }
 
@@ -807,9 +830,7 @@
     var keep = 0;
     if (anchor) {
       for (var i = 0; i < totalPages; i++) {
-        var tmp = document.createElement('div');
-        tmp.innerHTML = pages[i].html;
-        if ((tmp.textContent || '').indexOf(anchor) >= 0) { keep = i; break; }
+        if ((pages[i].plain || '').indexOf(anchor) >= 0) { keep = i; break; }
       }
     }
     buildBook();
