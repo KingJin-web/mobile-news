@@ -34,8 +34,9 @@
     var img = hasPic
       ? '<img class="thumb" src="' + esc(n.coverUrl) + '" loading="lazy" alt="">'
       : '';
-    var paper = n.paperUrl
-      ? '<span class="badge-paper">📰 报纸</span>'
+    var paperCount = (n.papers && n.papers.length) || (n.paperUrl ? 1 : 0);
+    var paper = paperCount
+      ? '<span class="badge-paper">📰 报纸' + (paperCount > 1 ? ' ' + paperCount + '版' : '') + '</span>'
       : '';
     return '<div class="news-item' + (hasPic ? '' : ' no-pic') + '">' +
       '<a href="/detail.html?id=' + n.id + '">' +

@@ -2,15 +2,18 @@ package com.example.news.service;
 
 import com.example.news.config.FileStorage;
 import com.example.news.model.News;
+import com.example.news.model.Paper;
 import com.example.news.repository.NewsRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -78,11 +81,23 @@ public class NewsService {
         if (n == null) {
             return null;
         }
+        List<String> paperUrls = repo.findPaperUrls(id);
         // 先删库记录，再回收磁盘文件：即使文件删除失败，也不会出现"有文件无记录"以外的更坏情况
         repo.delete(id);
         storage.deleteByUrl(n.getCoverUrl());
-        storage.deleteByUrl(n.getPaperUrl());
+        for (String url : paperUrls) {
+            storage.deleteByUrl(url);
+        }
         return n;
+    }
+
+    /** 删除单个报纸版面（连同磁盘文件） */
+    public Paper removePaper(Long newsId, Long paperId) {
+        Paper p = repo.deletePaper(newsId, paperId);
+        if (p != null) {
+            storage.deleteByUrl(p.getUrl());
+        }
+        return p;
     }
 
     // ---------------- 后台管理 ----------------
@@ -111,11 +126,13 @@ public class NewsService {
     }
 
     /**
-     * 编辑新闻；coverFile / paperFile 非空时替换封面图与报纸版面，不传则保留原文件。
+     * 编辑新闻；coverFile 非空时替换封面图，paperFiles 中的文件追加为新的报纸版面，
+     * 不传则保留原有封面与版面（单版面删除另有 removePaper 接口）。
      */
+    @Transactional(rollbackFor = Exception.class)
     public News update(Long id, String title, String category, String author,
                        String content, Integer isTop,
-                       MultipartFile coverFile, MultipartFile paperFile) throws IOException {
+                       MultipartFile coverFile, List<MultipartFile> paperFiles) throws IOException {
         News n = repo.findById(id);
         if (n == null) {
             return null;
@@ -135,25 +152,32 @@ public class NewsService {
         n.setIsTop(isTop == null ? 0 : isTop);
 
         String oldCover = n.getCoverUrl();
-        String oldPaper = n.getPaperUrl();
         FileStorage.Stored cover = null;
-        FileStorage.Stored paper = null;
+        List<FileStorage.Stored> newFiles = new ArrayList<>();
+        List<Paper> added = new ArrayList<>();
         try {
             cover = storage.save(coverFile, "", FileStorage.IMAGE_EXTS);
-            paper = storage.save(paperFile, "papers", FileStorage.PAPER_EXTS);
             if (cover != null) {
                 n.setCoverUrl(cover.url());
             }
-            if (paper != null) {
-                n.setPaperUrl(paper.url());
-                n.setPaperType(paper.isPdf() ? "pdf" : "image");
-                n.setPaperName(paper.originalName());
+            added = savePapers(paperFiles, newFiles);
+            if (!added.isEmpty()) {
+                n.getPapers().addAll(added);
+                n.getPapers().sort((a, b) -> NewsRepository.comparePaperName(a.getName(), b.getName()));
+                // 旧字段兼容：指向排序后的首个版面
+                Paper first = n.getPapers().get(0);
+                n.setPaperUrl(first.getUrl());
+                n.setPaperType(first.getType());
+                n.setPaperName(first.getName());
             }
             repo.update(n);
+            if (!added.isEmpty()) {
+                repo.insertPapers(id, added);
+            }
         } catch (IOException | RuntimeException e) {
             // 数据库更新失败时，回收刚写入的新文件，避免产生孤儿文件
             discard(cover);
-            discard(paper);
+            discardAll(newFiles);
             throw e;
         }
 
@@ -161,10 +185,29 @@ public class NewsService {
         if (cover != null) {
             storage.deleteByUrl(oldCover);
         }
-        if (paper != null) {
-            storage.deleteByUrl(oldPaper);
-        }
         return n;
+    }
+
+    /** 保存一批报纸版面文件；已落盘的记录交给 newFiles 以便失败时统一回滚 */
+    private List<Paper> savePapers(List<MultipartFile> files, List<FileStorage.Stored> newFiles) throws IOException {
+        List<Paper> papers = new ArrayList<>();
+        if (files == null) {
+            return papers;
+        }
+        for (MultipartFile f : files) {
+            if (f == null || f.isEmpty()) {
+                continue;
+            }
+            FileStorage.Stored st = storage.save(f, "papers", FileStorage.PAPER_EXTS, 100L * 1024 * 1024);
+            if (st == null) {
+                continue;
+            }
+            newFiles.add(st);
+            papers.add(new Paper(st.url(), st.isPdf() ? "pdf" : "image", st.originalName(), st.size()));
+        }
+        // 按上传时的文件名排序入库，展示顺序与之一致
+        papers.sort((a, b) -> NewsRepository.comparePaperName(a.getName(), b.getName()));
+        return papers;
     }
 
     /** 回滚已落盘但未入库的文件 */
@@ -176,17 +219,26 @@ public class NewsService {
         }
     }
 
+    private void discardAll(List<FileStorage.Stored> files) {
+        if (files == null) {
+            return;
+        }
+        for (FileStorage.Stored f : files) {
+            storage.deleteByUrl(f.url());
+        }
+    }
+
     /**
-     * 发布新闻。coverFile / paperFile 不为空时分别保存封面图与报纸版面。
+     * 发布新闻。coverFile 为封面图，paperFiles 可一次上传多个报纸版面（PDF / 图片）。
      */
+    @Transactional(rollbackFor = Exception.class)
     public News publish(String title, String category, String author,
                         String content, Integer isTop,
-                        MultipartFile coverFile, MultipartFile paperFile) throws IOException {
+                        MultipartFile coverFile, List<MultipartFile> paperFiles) throws IOException {
         FileStorage.Stored cover = null;
-        FileStorage.Stored paper = null;
+        List<FileStorage.Stored> newFiles = new ArrayList<>();
         try {
             cover = storage.save(coverFile, "", FileStorage.IMAGE_EXTS);
-            paper = storage.save(paperFile, "papers", FileStorage.PAPER_EXTS);
 
             News n = new News();
             n.setTitle(title);
@@ -198,16 +250,19 @@ public class NewsService {
             if (cover != null) {
                 n.setCoverUrl(cover.url());
             }
-            if (paper != null) {
-                n.setPaperUrl(paper.url());
-                n.setPaperType(paper.isPdf() ? "pdf" : "image");
-                n.setPaperName(paper.originalName());
+            List<Paper> papers = savePapers(paperFiles, newFiles);
+            n.setPapers(papers);
+            if (!papers.isEmpty()) {
+                Paper first = papers.get(0);
+                n.setPaperUrl(first.getUrl());
+                n.setPaperType(first.getType());
+                n.setPaperName(first.getName());
             }
             return repo.insert(n);
         } catch (IOException | RuntimeException e) {
             // 入库失败（如数据库忙、磁盘满）时把已写入的文件回滚，避免孤儿文件堆积
             discard(cover);
-            discard(paper);
+            discardAll(newFiles);
             throw e;
         }
     }

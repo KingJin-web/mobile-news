@@ -23,7 +23,8 @@ spring:
       # 上传文件先落临时文件，不常驻内存（并发上传大 PDF 也不会撑爆堆）
       file-size-threshold: 0
       max-file-size: 100MB
-      max-request-size: 120MB
+      # 一条新闻可一次上传多个版面，整包上限相应放宽
+      max-request-size: 500MB
   web:
     resources:
       static-locations: classpath:/static/, ${app.uploads.uri}

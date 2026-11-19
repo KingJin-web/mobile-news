@@ -1,6 +1,7 @@
 package com.example.news.controller;
 
 import com.example.news.model.News;
+import com.example.news.model.Paper;
 import com.example.news.service.NewsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -60,7 +61,7 @@ public class NewsController {
         return ResponseEntity.ok(n);
     }
 
-    /** 上传/发布新闻：multipart 表单（cover 封面图、paper 报纸版面 PDF/图片，均可选） */
+    /** 上传/发布新闻：multipart（cover 封面图、paper 报纸版面可重复传多个，均可选） */
     @PostMapping("/news")
     public ResponseEntity<?> publish(@RequestParam String title,
                                      @RequestParam(defaultValue = "人民日报") String category,
@@ -68,13 +69,13 @@ public class NewsController {
                                      @RequestParam(defaultValue = "") String content,
                                      @RequestParam(defaultValue = "0") Integer isTop,
                                      @RequestParam(required = false) MultipartFile cover,
-                                     @RequestParam(required = false) MultipartFile paper) throws IOException {
+                                     @RequestParam(name = "paper", required = false) List<MultipartFile> papers) throws IOException {
         if (title == null || title.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "标题不能为空"));
         }
         try {
             News n = service.publish(title.trim(), category, author.trim(), content.trim(),
-                    isTop, cover, paper);
+                    isTop, cover, papers);
             return ResponseEntity.ok(n);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -99,7 +100,18 @@ public class NewsController {
         return service.stats();
     }
 
-    /** 编辑新闻（multipart，cover / paper 可选，不传则保留原文件） */
+    /** 删除单个报纸版面（含磁盘文件） */
+    @DeleteMapping("/news/{id}/papers/{paperId}")
+    public ResponseEntity<Map<String, Object>> deletePaper(@PathVariable Long id,
+                                                           @PathVariable Long paperId) {
+        Paper p = service.removePaper(id, paperId);
+        if (p == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(Map.of("deleted", true, "paperId", paperId));
+    }
+
+    /** 编辑新闻（multipart，cover 可选，paper 可重复传多个并追加到已有版面） */
     @PutMapping("/news/{id}")
     public ResponseEntity<?> update(@PathVariable Long id,
                                     @RequestParam(required = false) String title,
@@ -108,9 +120,9 @@ public class NewsController {
                                     @RequestParam(required = false) String content,
                                     @RequestParam(defaultValue = "0") Integer isTop,
                                     @RequestParam(required = false) MultipartFile cover,
-                                    @RequestParam(required = false) MultipartFile paper) throws IOException {
+                                    @RequestParam(name = "paper", required = false) List<MultipartFile> papers) throws IOException {
         try {
-            News n = service.update(id, title, category, author, content, isTop, cover, paper);
+            News n = service.update(id, title, category, author, content, isTop, cover, papers);
             if (n == null) {
                 return ResponseEntity.notFound().build();
             }

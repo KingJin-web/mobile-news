@@ -14,19 +14,33 @@
     <a class="raw-link" id="rawLink" target="_blank" rel="noopener" style="display:none">原文件 ↗</a>
   </header>
 
+  <div class="paper-switch" id="paperSwitch" style="display:none">
+    <button type="button" class="ps-nav" id="psPrev" title="上一版">‹</button>
+    <select id="psSelect" aria-label="选择报纸版面"></select>
+    <span class="ps-count" id="psCount"></span>
+    <button type="button" class="ps-nav" id="psNext" title="下一版">›</button>
+  </div>
+
   <div class="paper-reader" id="paperReader">
     <div class="empty">加载中…</div>
   </div>
 </div>
 <script>
 (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
   var id = new URLSearchParams(location.search).get('id');
   if (!id) { location.href = '/'; return; }
 
-  var reader = document.getElementById('paperReader');
-  var rawLink = document.getElementById('rawLink');
+  var reader = $('paperReader');
+  var rawLink = $('rawLink');
+  var papers = [], cur = 0;
 
-  document.getElementById('backBtn').href = document.referrer && document.referrer.indexOf(location.host) > -1
+  $('backBtn').href = document.referrer && document.referrer.indexOf(location.host) > -1
     ? document.referrer : '/';
 
   fetch('/api/news/' + id).then(function (r) {
@@ -34,38 +48,87 @@
     return r.json();
   }).then(function (n) {
     document.title = (n.title || '报纸阅读') + ' - 掌上新闻';
-    document.getElementById('ptTitle').textContent = n.title || '报纸阅读';
+    $('ptTitle').textContent = n.title || '报纸阅读';
 
-    if (!n.paperUrl) {
+    // 服务端已按上传时的文件名排好序；兼容旧的单版面字段
+    papers = (n.papers && n.papers.length) ? n.papers :
+      (n.paperUrl ? [{ id: 0, url: n.paperUrl, type: n.paperType, name: n.paperName || '报纸版面' }] : []);
+    if (!papers.length) {
       reader.innerHTML = '<div class="empty">该新闻没有上传报纸版面</div>';
       return;
     }
-    rawLink.href = n.paperUrl;
+
+    var pParam = new URLSearchParams(location.search).get('p');
+    if (pParam) {
+      for (var i = 0; i < papers.length; i++) {
+        if (String(papers[i].id) === pParam || String(i + 1) === pParam) { cur = i; break; }
+      }
+    }
+
+    if (papers.length > 1) {
+      $('paperSwitch').style.display = '';
+      reader.classList.add('with-switch');
+      $('psSelect').innerHTML = papers.map(function (p, k) {
+        return '<option value="' + k + '">' + (k + 1) + '. ' + esc(p.name || '未命名') + '</option>';
+      }).join('');
+      $('psSelect').addEventListener('change', function () { show(parseInt(this.value, 10)); });
+      $('psPrev').addEventListener('click', function () { show(cur - 1); });
+      $('psNext').addEventListener('click', function () { show(cur + 1); });
+      document.addEventListener('keydown', function (e) {
+        if (e.target && /^(SELECT|INPUT)$/.test(e.target.tagName)) return;
+        if (e.key === 'ArrowLeft') show(cur - 1);
+        if (e.key === 'ArrowRight') show(cur + 1);
+      });
+    }
+    show(cur);
+  }).catch(function () {
+    reader.innerHTML = '<div class="empty">报纸不存在或已删除</div>';
+  });
+
+  function show(i) {
+    if (!papers.length) return;
+    cur = Math.max(0, Math.min(papers.length - 1, i));
+    var p = papers[cur];
+    var name = p.name || '报纸版面';
+
+    if (papers.length > 1) {
+      $('psSelect').value = String(cur);
+      $('psCount').textContent = (cur + 1) + ' / ' + papers.length;
+      $('psPrev').disabled = cur === 0;
+      $('psNext').disabled = cur === papers.length - 1;
+    }
+    rawLink.href = p.url;
     rawLink.style.display = '';
 
-    if (n.paperType === 'pdf') {
-      var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    // 记住当前版面，刷新/分享链接都能定位
+    var u = new URL(location.href);
+    u.searchParams.set('p', p.id || cur + 1);
+    history.replaceState(null, '', u.toString());
+
+    var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (p.type === 'pdf') {
       if (isMobile) {
         reader.innerHTML =
           '<div class="paper-mobile-card">' +
           '  <div class="pm-ico">📄</div>' +
-          '  <div class="pm-name">' + (n.paperName || '报纸版面 PDF') + '</div>' +
-          '  <a class="pm-btn" href="' + n.paperUrl + '" target="_blank" rel="noopener">打开 PDF 版面</a>' +
+          '  <div class="pm-name">' + esc(name) + '</div>' +
+          '  <a class="pm-btn" href="' + p.url + '" target="_blank" rel="noopener">打开 PDF 版面</a>' +
           '  <div class="pm-tip">手机浏览器不支持内嵌显示 PDF，将由系统阅读器打开</div>' +
           '</div>';
       } else {
         reader.innerHTML =
-          '<iframe class="paper-frame full" src="' + n.paperUrl + '#view=FitH" title="报纸版面"></iframe>' +
-          '<div class="paper-fallback">版面未能显示？<a href="' + n.paperUrl + '" target="_blank" rel="noopener">在新窗口打开 PDF</a></div>';
+          '<iframe class="paper-frame full" src="' + p.url + '#view=FitH" title="' + esc(name) + '"></iframe>' +
+          '<div class="paper-fallback">' + esc(name) +
+          ' · 版面未能显示？<a href="' + p.url + '" target="_blank" rel="noopener">在新窗口打开 PDF</a></div>';
       }
       reader.classList.add('is-pdf');
+      reader.classList.remove('is-image');
     } else {
-      reader.innerHTML = '<img class="paper-img full" src="' + n.paperUrl + '" alt="报纸版面">';
+      reader.innerHTML = '<img class="paper-img full" src="' + p.url + '" alt="' + esc(name) + '">';
       reader.classList.add('is-image');
+      reader.classList.remove('is-pdf');
     }
-  }).catch(function () {
-    reader.innerHTML = '<div class="empty">报纸不存在或已删除</div>';
-  });
+  }
 })();
 </script>
 </body>

@@ -41,12 +41,13 @@
       </div>
 
       <div class="f-group">
-        <label>报纸版面（可选，PDF 或图片，≤100MB）</label>
+        <label>报纸版面（可选，可一次上传多个 PDF / 图片，单个 ≤100MB）</label>
         <div class="cover-pick paper-pick" id="paperPick">
-          📰 点击上传报纸 PDF / 版面图片
+          📰 点击选择报纸版面（可多选）
         </div>
-        <input type="file" id="fPaper" accept=".pdf,application/pdf,image/*" style="display:none">
-        <div class="paper-tip" id="paperTip">上传后读者可在网页中直接翻阅 PDF 原版版面</div>
+        <input type="file" id="fPaper" accept=".pdf,application/pdf,image/*" multiple style="display:none">
+        <div class="paper-file-list" id="paperList"></div>
+        <div class="paper-tip" id="paperTip">上传后读者可在网页中直接翻阅 PDF 原版版面；多个版面按文件名排序展示</div>
       </div>
 
       <div class="f-group">
@@ -65,6 +66,7 @@
 
   <div class="toast" id="toast"></div>
 </div>
+<script src="/js/paper-files.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -101,23 +103,35 @@
     setTimeout(function () { t.style.display = 'none'; }, ms || 2000);
   }
 
-  // 报纸版面选择（PDF / 图片）
-  var paperFile = null;
+  // 报纸版面：支持一次选择多个，按文件名排序展示
+  var paperFiles = [];
+  var PF = window.PaperFiles;
   $('paperPick').addEventListener('click', function () { $('fPaper').click(); });
+
+  function refreshPaperList() {
+    PF.renderSelected($('paperList'), paperFiles, function (idx) {
+      paperFiles.splice(idx, 1);
+      refreshPaperList();
+    });
+    $('paperTip').textContent = paperFiles.length
+      ? '已选择 ' + paperFiles.length + ' 个版面（按文件名排序）：' +
+        paperFiles.map(function (f) { return f.name; }).join('、')
+      : '上传后读者可在网页中直接翻阅 PDF 原版版面；多个版面按文件名排序展示';
+  }
+
   $('fPaper').addEventListener('change', function () {
-    var f = this.files && this.files[0];
-    if (!f) return;
-    var name = (f.name || '').toLowerCase();
-    var isPdf = name.endsWith('.pdf');
-    var isImg = /\.(jpg|jpeg|png|gif|webp)$/.test(name);
-    if (!isPdf && !isImg) { showToast('仅支持 PDF 或图片（jpg/png/gif/webp）'); this.value = ''; return; }
-    if (f.size > 100 * 1024 * 1024) { showToast('报纸文件不能超过 100MB'); this.value = ''; return; }
-    paperFile = f;
-    var mb = (f.size / 1024 / 1024).toFixed(1);
-    $('paperPick').innerHTML = (isPdf ? '📄 ' : '🖼️ ') + f.name +
-      '<div class="paper-size">' + mb + ' MB · 点击可重新选择</div>';
-    $('paperTip').textContent = '已选择：' + f.name;
+    if (!this.files || !this.files.length) return;   // 取消选择时保留已选文件
+    var v = PF.validate(this.files, 100 * 1024 * 1024);
+    this.value = '';
+    if (!v.ok) { showToast(v.error); return; }
+    paperFiles = v.files;                 // 本次选择替换待上传列表
+    refreshPaperList();
+    if (paperFiles.length) {
+      $('paperPick').innerHTML = '📰 已选 ' + paperFiles.length + ' 个版面' +
+        '<div class="paper-size">点击可重新选择（支持多选）</div>';
+    }
   });
+  refreshPaperList();
 
   // 提交
   $('publishForm').addEventListener('submit', function (e) {
@@ -134,7 +148,7 @@
     fd.append('content', content);
     fd.append('isTop', $('fTop').checked ? '1' : '0');
     if (coverFile) fd.append('cover', coverFile);
-    if (paperFile) fd.append('paper', paperFile);
+    paperFiles.forEach(function (f) { fd.append('paper', f, f.name); });
 
     var btn = $('btnSubmit');
     btn.disabled = true;

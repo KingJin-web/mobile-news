@@ -561,3 +561,89 @@ html, body {
   .tab.tab-read { padding-left: 12px; padding-right: 12px; }
   .tab.tab-read .rd-txt { display: none; }
 }
+
+/* ===== 报纸版面多文件列表（按上传时文件名排序展示） ===== */
+.paper-file-list {
+  margin-top: 8px;
+  border: 1px solid #ded9bf;
+  background: #faf8ef;
+  max-height: 220px;
+  overflow: auto;
+}
+.paper-file-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; font-size: 13px; color: var(--text2);
+  border-bottom: 1px solid #ece8d5;
+}
+.paper-file-item:last-child { border-bottom: 0; }
+.paper-file-item .pf-idx { flex: none; min-width: 20px; color: #9a8f68; font-variant-numeric: tabular-nums; }
+.paper-file-item .pf-ico { flex: none; font-size: 15px; }
+.paper-file-item .pf-name {
+  flex: 1; min-width: 0; word-break: break-all;
+  color: var(--text2); text-decoration: none;
+}
+a.paper-file-item .pf-name, .paper-file-item a.pf-name:hover { text-decoration: underline; color: var(--red); }
+.paper-file-item .pf-size { flex: none; color: var(--text3); font-size: 12px; }
+.paper-file-item .pf-rm {
+  flex: none; width: 22px; height: 22px; line-height: 20px; text-align: center;
+  border: 1px solid rgba(200, 0, 0, .35); border-radius: 2px;
+  color: var(--red); cursor: pointer; font-size: 16px; user-select: none;
+}
+.paper-file-item .pf-rm:hover { background: rgba(200, 0, 0, .1); }
+.paper-file-empty { padding: 9px 10px; font-size: 12px; color: var(--text3); }
+
+/* ===== 报纸多版面切换 ===== */
+.paper-switch {
+  height: 44px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px;
+  background: var(--army-dark);
+  border-bottom: 1px solid rgba(201, 162, 39, .4);
+}
+.paper-switch .ps-nav {
+  flex: none; width: 30px; height: 28px;
+  border: 1px solid rgba(201, 162, 39, .5); border-radius: 2px;
+  background: rgba(255, 255, 255, .06); color: #e2c668;
+  font-size: 18px; line-height: 1; cursor: pointer;
+}
+.paper-switch .ps-nav:disabled { opacity: .35; cursor: default; }
+.paper-switch .ps-nav:hover:not(:disabled) { background: rgba(255, 255, 255, .16); }
+.paper-switch select {
+  flex: 1; min-width: 0; height: 28px;
+  padding: 0 6px; font-size: 13px; font-family: inherit;
+  color: #f5f3e6; background: #26381f;
+  border: 1px solid rgba(201, 162, 39, .5); border-radius: 2px;
+  outline: none;
+}
+.paper-switch .ps-count {
+  flex: none; font-size: 12px; color: #e2c668;
+  font-variant-numeric: tabular-nums; letter-spacing: 1px;
+}
+.paper-reader.with-switch { min-height: calc(100vh - 49px - 44px); }
+.paper-reader.with-switch .paper-frame.full { height: calc(100vh - 49px - 44px); }
+
+/* 详情页：按文件名排序的版面按钮列表 */
+.paper-list {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 10px 12px;
+  background: #faf8ef;
+  border-bottom: 1px solid #e2dfd0;
+}
+.paper-list-item {
+  display: flex; align-items: center; gap: 5px;
+  max-width: 100%; padding: 5px 9px;
+  border: 1px solid #ded9bf; border-radius: 2px;
+  background: #fff; color: var(--text2);
+  font-size: 12px; text-decoration: none;
+}
+.paper-list-item:hover { border-color: var(--gold); }
+.paper-list-item.active {
+  border-color: var(--red); background: #fff6f6;
+  color: var(--red); font-weight: 600;
+}
+.paper-list-item .pl-idx { color: #9a8f68; font-variant-numeric: tabular-nums; }
+.paper-list-item.active .pl-idx { color: var(--red); }
+.paper-list-item .pl-ico { font-size: 13px; }
+.paper-list-item .pl-name {
+  max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

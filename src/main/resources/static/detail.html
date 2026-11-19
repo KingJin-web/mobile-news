@@ -28,6 +28,7 @@
         <span class="pc-title">📰 报纸原版版面</span>
         <a class="pc-open" id="paperOpen" target="_blank" rel="noopener">全屏阅读 ↗</a>
       </div>
+      <div class="paper-list" id="paperList" style="display:none"></div>
       <div id="paperBox"></div>
     </section>
 
@@ -36,6 +37,10 @@
 </div>
 <script>
 (function () {
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
   var id = new URLSearchParams(location.search).get('id');
   if (!id) { location.href = '/'; return; }
 
@@ -56,26 +61,59 @@
       img.src = n.coverUrl;
       img.style.display = '';
     }
-    // 报纸版面：桌面 PDF 内嵌阅读，移动端由系统阅读器打开；图片直接展示
-    if (n.paperUrl) {
+    // 报纸版面：多个文件按上传时文件名排序，点击列表切换阅读；桌面 PDF 内嵌，移动端由系统阅读器打开
+    var papers = (n.papers && n.papers.length) ? n.papers :
+      (n.paperUrl ? [{ id: 0, url: n.paperUrl, type: n.paperType, name: n.paperName || '报纸版面' }] : []);
+    if (papers.length) {
       var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
       var card = document.getElementById('paperCard');
-      var box = document.getElementById('paperBox');
+      var paperBox = document.getElementById('paperBox');
+      var list = document.getElementById('paperList');
+      var openLink = document.getElementById('paperOpen');
+      var active = 0;
       card.style.display = '';
-      document.getElementById('paperOpen').href = '/paper.html?id=' + id;
-      if (n.paperType === 'pdf') {
-        box.innerHTML = isMobile
-          ? '<a class="paper-open-btn" href="' + n.paperUrl + '" target="_blank" rel="noopener">📄 打开 PDF 版面</a>' +
-            '<div class="paper-fallback">将由系统阅读器打开 PDF 原版</div>'
-          : '<iframe class="paper-frame" src="' + n.paperUrl + '#view=FitH" title="报纸版面"></iframe>' +
-            '<div class="paper-fallback">版面未能显示？<a href="' + n.paperUrl + '" target="_blank" rel="noopener">在新窗口打开 PDF</a></div>';
-      } else {
-        box.innerHTML = '<a href="/paper.html?id=' + id + '"><img class="paper-img" src="' + n.paperUrl + '" alt="报纸版面"></a>';
+
+      function renderPaper(i) {
+        active = Math.max(0, Math.min(papers.length - 1, i));
+        var p = papers[active];
+        openLink.href = '/paper.html?id=' + encodeURIComponent(id) + '&p=' +
+          encodeURIComponent(p.id || active + 1);
+        list.querySelectorAll('.paper-list-item').forEach(function (a) {
+          a.classList.toggle('active', parseInt(a.dataset.k, 10) === active);
+        });
+        if (p.type === 'pdf') {
+          paperBox.innerHTML = isMobile
+            ? '<a class="paper-open-btn" href="' + p.url + '" target="_blank" rel="noopener">📄 打开 ' +
+              esc(p.name || 'PDF 版面') + '</a>' +
+              '<div class="paper-fallback">将由系统阅读器打开 PDF 原版</div>'
+            : '<iframe class="paper-frame" src="' + p.url + '#view=FitH" title="报纸版面"></iframe>' +
+              '<div class="paper-fallback">' + esc(p.name || '') + ' · 版面未能显示？<a href="' + p.url +
+              '" target="_blank" rel="noopener">在新窗口打开 PDF</a></div>';
+        } else {
+          paperBox.innerHTML = '<a href="' + openLink.href + '"><img class="paper-img" src="' + p.url +
+            '" alt="' + esc(p.name || '报纸版面') + '"></a>';
+        }
       }
+
+      if (papers.length > 1) {
+        list.style.display = '';
+        list.innerHTML = papers.map(function (p, k) {
+          return '<a class="paper-list-item" href="javascript:void(0)" data-k="' + k + '" title="' +
+            esc(p.name || '未命名') + '">' +
+            '<span class="pl-idx">' + (k + 1) + '</span>' +
+            '<span class="pl-ico">' + (p.type === 'pdf' ? '📄' : '🖼️') + '</span>' +
+            '<span class="pl-name">' + esc(p.name || '未命名') + '</span></a>';
+        }).join('');
+        list.onclick = function (e) {
+          var a = e.target.closest('[data-k]');
+          if (a) renderPaper(parseInt(a.dataset.k, 10));
+        };
+      }
+      renderPaper(0);
     }
     var box = document.getElementById('dContent');
     var paras = (n.content || '').split(/\n+/).filter(function (p) { return p.trim(); });
-    box.innerHTML = paras.map(function (p) { return '<p>' + p + '</p>'; }).join('') ||
+    box.innerHTML = paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') ||
       '<p>（暂无正文）</p>';
   }).catch(function () {
     document.getElementById('dTitle').textContent = '新闻不存在或已删除';
