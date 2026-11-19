@@ -70,7 +70,8 @@
   .book { position: relative; }
 
   /* ===== 叶子（一页纸，正反面） ===== */
-  .leaf { position: absolute; top: 0; height: 100%; will-change: transform; transform-style: preserve-3d; }
+  /* will-change 由 JS 只给窗口内少数叶子设置，避免大文件为每页创建 GPU 合成层 */
+  .leaf { position: absolute; top: 0; height: 100%; transform-style: preserve-3d; }
   .face {
     position: absolute; inset: 0; overflow: hidden;
     backface-visibility: hidden; -webkit-backface-visibility: hidden;
@@ -155,6 +156,56 @@
   @keyframes rot { to { transform: rotate(360deg); } }
   .overlay .msg { font-size: 13px; color: #b9b394; letter-spacing: 2px; }
   .overlay.err .msg { color: #e2c668; }
+
+  /* ===== 顶栏按钮（目录 / 加载中） ===== */
+  .rd-top .nav-btn {
+    color: #e6e0c8; text-decoration: none; font-size: 17px; line-height: 1;
+    padding: 4px 8px; border: 1px solid rgba(201,162,39,.4); border-radius: 2px;
+    background: transparent; cursor: pointer; flex: none; font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .rd-top .nav-btn:hover { background: rgba(255,255,255,.08); }
+  .rd-top .nav-btn[disabled] { opacity: .35; }
+  @media (max-width: 560px) { .rd-top .nav-btn .tb-txt { display: none; } }
+
+  /* ===== 目录抽屉 ===== */
+  .toc-mask {
+    position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55);
+    opacity: 0; visibility: hidden; transition: opacity .22s, visibility .22s;
+  }
+  .toc-mask.show { opacity: 1; visibility: visible; }
+  .toc-drawer {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 61;
+    width: 320px; max-width: 84vw; display: flex; flex-direction: column;
+    background: #1a2414; border-right: 1px solid rgba(201,162,39,.5);
+    box-shadow: 4px 0 24px rgba(0,0,0,.5);
+    transform: translateX(-102%); transition: transform .24s ease;
+  }
+  .toc-drawer.show { transform: translateX(0); }
+  .toc-head {
+    height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; font-size: 15px; font-weight: 600; letter-spacing: 1px; color: #f5f3e6;
+    background: linear-gradient(180deg, var(--army) 0%, var(--army-dark) 100%);
+    border-bottom: 1px solid rgba(201,162,39,.5);
+  }
+  .toc-head .toc-sub { font-size: 11px; font-weight: 400; color: #b9b394; letter-spacing: 0; }
+  .toc-head button {
+    background: transparent; border: 0; color: #e6e0c8; font-size: 24px; line-height: 1;
+    cursor: pointer; padding: 0 4px; font-family: inherit;
+  }
+  .toc-list { flex: 1; overflow-y: auto; padding: 8px 0 24px; -webkit-overflow-scrolling: touch; }
+  .toc-item {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent;
+    color: #cfc9b2; font-size: 13px; line-height: 1.5; font-family: inherit;
+    padding: 9px 14px; cursor: pointer; border-left: 3px solid transparent;
+  }
+  .toc-item:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .toc-item.active { background: rgba(200,0,0,.18); border-left-color: var(--gold); color: #fff; }
+  .toc-item .toc-pg { float: right; margin-left: 8px; color: #9a8f68; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .toc-item.active .toc-pg { color: var(--gold-light); }
+  .toc-item .toc-arrow { color: var(--gold); margin-right: 4px; }
+  .toc-empty { padding: 24px 16px; font-size: 13px; color: #9a8f68; text-align: center; }
+  .toc-loading { padding: 24px 16px; font-size: 13px; color: #b9b394; text-align: center; letter-spacing: 1px; }
 </style>
 </head>
 <body>
@@ -166,6 +217,7 @@
     <input id="jumpInput" inputmode="numeric" placeholder="页码">
     <span id="jumpTotal"></span>
   </div>
+  <button class="nav-btn" id="tocBtn" type="button" title="目录 / 书签" style="display:none"><span class="tb-ico">☰</span><span class="tb-txt"> 目录</span></button>
   <a class="nav-ico" href="/" title="返回首页">🏠</a>
 </header>
 
@@ -180,6 +232,15 @@
   <span class="pg" id="pgInfo"></span>
   <span class="hint">点击两侧翻页 · 双指 / Ctrl+滚轮缩放</span>
 </footer>
+
+<div class="toc-mask" id="tocMask"></div>
+<aside class="toc-drawer" id="tocDrawer" aria-label="目录">
+  <div class="toc-head">
+    <span>目录 <span class="toc-sub" id="tocCount"></span></span>
+    <button id="tocClose" type="button" title="关闭">×</button>
+  </div>
+  <div class="toc-list" id="tocList"></div>
+</aside>
 
 <div class="overlay" id="overlay">
   <div class="spin" id="spin"></div>
@@ -213,12 +274,33 @@
   var pages = [];           // 每页一个描述对象：{html} 或 {pdfNum}
   var totalPages = 0;
   var pdfDoc = null;
-  var rendering = {};       // pdfNum -> Promise
+
+  /* ---------- PDF 渲染调度器 ----------
+     大文件卡顿的根因：整本书所有页一次性建 3D 合成层、翻页时多页并发全分辨率渲染、
+     渲染结果永不回收、缩放时整本书 DOM 重建。这里改为：
+       1) 虚拟窗口：只实例化当前页附近少量叶子，DOM 数量与总页数无关
+       2) 串行渲染队列：可见页优先，预取页靠后，避免多页并发抢主线程
+       3) 离窗回收：canvas 位图主动释放，队列任务作废
+       4) 缩放只改 CSS transform，停手后再补渲染可见页，不重建 DOM
+       5) 单页像素上限 + HTTP Range 分块加载（大文件快速打开） */
+  var RQ = {
+    queue: [],            // {num, holder, face, pri, gen, dead}
+    active: 0,             // 正在渲染数
+    gen: 0,               // 代次：重建 DOM 时递增，旧任务作废
+    MAX: 1,               // 串行渲染
+    activeTask: null
+  };
+  var pageCache = {};      // pdfNum -> PDFPageProxy
+  var MAX_PIXELS = 3.2e6;  // 单页画布像素上限
+  var WIN_BACK = 2, WIN_FWD = 3;   // 虚拟窗口半径（叶子数）
+
+  /* ---------- 目录（PDF 书签 / TXT 章节） ---------- */
+  var tocData = [], tocPending = null;
 
   /* ================= 翻页引擎状态 ================= */
   var mode = 'double';      // 'double' | 'single'
   var bookEl = null, bookWrap = null, spineEl = null;
-  var leaves = [];          // DOM 元素数组
+  var leaves = {};          // 稀疏表：leafIndex -> DOM，只保留窗口内叶子
   var totalLeaves = 0;
   var current = 0;          // 已翻过的叶子数（双页）/ 当前页码（单页）
   var animating = false;
@@ -251,18 +333,27 @@
   function animateLeaf(leaf, from, to, duration, done) {
     var start = null;
     animating = true;
+    leaf.style.willChange = 'transform';   // 只给正在翻的这一页建合成层
     function frame(ts) {
       if (!start) start = ts;
       var t = Math.min(1, (ts - start) / duration);
       setAngle(leaf, from + (to - from) * easeInOut(t));
       if (t < 1) { requestAnimationFrame(frame); return; }
       animating = false;
+      leaf.style.willChange = '';
       if (done) done();
     }
     requestAnimationFrame(frame);
   }
 
   /* ---------- 页码指示 ---------- */
+  /** 可停留的最大 current：双页时保证摊开的左页仍在书内，单页时即最后一页 */
+  function maxCurrent() {
+    return mode === 'double'
+      ? Math.max(0, Math.floor(totalPages / 2))
+      : Math.max(0, totalPages - 1);
+  }
+
   function updateInfo() {
     var s;
     if (mode === 'double') {
@@ -271,16 +362,18 @@
       var parts = [];
       if (left && left <= totalPages) parts.push(left);
       if (right <= totalPages) parts.push(right);
-      s = (parts.length ? parts.join(' - ') : '封面') + ' / ' + totalPages;
+      // 兜底：任何越界情况下都停在最后一页，不再退化显示「封面」
+      s = (parts.length ? parts.join(' - ') : totalPages) + ' / ' + totalPages;
     } else {
-      s = (current + 1) + ' / ' + totalPages;
+      s = (Math.min(current + 1, totalPages)) + ' / ' + totalPages;
     }
     $('pgInfo').textContent = s;
+    markTocActive();
   }
 
   /* ---------- 向前 / 向后翻 ---------- */
   function flipForward() {
-    if (animating || current >= totalLeaves) return;
+    if (animating || current >= maxCurrent()) return;
     var leaf = leaves[current];
     var idx = current;
     animateLeaf(leaf, 0, -180, 620, function () {
@@ -318,7 +411,7 @@
       drag = null;
       return;
     }
-    if (ids.length > 2 || animating || !leaves.length) return;
+    if (ids.length > 2 || animating || !totalLeaves) return;
     drag = { startX: e.clientX, startY: e.clientY, leaf: null, idx: -1, dir: 0, moved: false };
   });
   stage.addEventListener('pointermove', function (e) {
@@ -344,7 +437,7 @@
     if (!drag.leaf) {
       if (Math.abs(dx) < 9 || Math.abs(e.clientY - drag.startY) > Math.abs(dx)) return;
       if (stage.scrollWidth > stage.clientWidth + 2) return;   // 放大溢出时拖动用于平移，不翻页
-      if (dx < 0 && current < totalLeaves) {          // 向左拖 → 向前翻
+      if (dx < 0 && current < maxCurrent()) {         // 向左拖 → 向前翻
         drag.leaf = leaves[current]; drag.idx = current; drag.dir = 1;
       } else if (dx > 0 && current > 0) {             // 向右拖 → 往回翻
         drag.leaf = leaves[current - 1]; drag.idx = current - 1; drag.dir = -1;
@@ -430,6 +523,10 @@
   /* ---------- 键盘 / 滚轮 ---------- */
   document.addEventListener('keydown', function (e) {
     if (e.target && e.target.tagName === 'INPUT') return;
+    if (e.key === 'Escape' && $('tocDrawer').classList.contains('show')) {
+      e.preventDefault(); closeToc(); return;
+    }
+    if ($('tocDrawer').classList.contains('show')) return;   // 目录打开时不误触翻页
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); flipForward(); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); flipBack(); }
     if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(zoom * 1.2); }
@@ -454,20 +551,12 @@
 
   /* ---------- 跳页 ---------- */
   function jumpTo(pageNum) {          // pageNum：1 起
-    if (animating || !leaves.length) return;
+    if (animating || !totalLeaves) return;
     pageNum = Math.max(1, Math.min(totalPages, pageNum));
     // 双页：右页（奇数）→ (n-1)/2 片叶子未翻，左页（偶数）→ n/2 片已翻
     var target = mode === 'double' ? Math.floor(pageNum / 2) : pageNum - 1;
-    target = Math.max(0, Math.min(totalLeaves, target));
     if (target === current) return;
-    // 直接到位（不逐页动画），保持角度一致
-    for (var i = 0; i < totalLeaves; i++) {
-      var leaf = leaves[i];
-      if (i < target) { setAngle(leaf, -180); leaf.style.zIndex = i + 1; }
-      else { setAngle(leaf, 0); leaf.style.zIndex = totalLeaves - i; }
-    }
-    current = target;
-    updateInfo(); ensureWindow();
+    setCurrent(target);
   }
   $('jumpInput').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
@@ -485,6 +574,7 @@
     return pg ? (pg.plain || '').slice(0, 24) : null;
   }
 
+  var zoomRerenderTimer = null;
   function setZoom(z) {
     z = Math.max(Z_MIN, Math.min(Z_MAX, Math.round(z * 100) / 100));
     if (z === zoom) return;
@@ -492,11 +582,11 @@
     try { localStorage.setItem('rdZoom', String(zoom)); } catch (e) {}
     $('zval').textContent = Math.round(zoom * 100) + '%';
     if (!pages.length) return;
+    applyZoomLayout();             // 纯 CSS 等比缩放，不重建任何 DOM
     if (bookType === 'pdf') {
-      rendering = {};              // 按新倍率重渲染画布（保证清晰度）
-      buildBook();
-    } else {
-      applyZoomLayout();           // TXT：整书等比缩放，排版不变
+      // 停手后再按新倍率补渲染可见页，保证放大后文字清晰；连续滚轮不会反复重建
+      clearTimeout(zoomRerenderTimer);
+      zoomRerenderTimer = setTimeout(refreshVisibleFaces, 260);
     }
   }
   $('zval').textContent = Math.round(zoom * 100) + '%';
@@ -519,8 +609,10 @@
   }
 
   function buildBook() {
+    invalidateRenders();            // 作废在途渲染
+    recycleAll();                  // 释放全部叶子与 canvas 位图
     stage.innerHTML = '';
-    leaves = [];
+    leaves = {};
     computeSize();
 
     // 外层容器承担缩放后的布局尺寸（居中/滚动），书本本体等比缩放
@@ -544,35 +636,7 @@
     }
 
     totalLeaves = mode === 'double' ? Math.ceil(totalPages / 2) : totalPages;
-    for (var i = 0; i < totalLeaves; i++) {
-      var leaf = document.createElement('div');
-      leaf.className = 'leaf';
-      leaf.style.left = (mode === 'double' ? '50%' : '0');
-      leaf.style.width = leafW + 'px';
-      leaf.style.transformOrigin = 'left center';
-      leaf.style.zIndex = totalLeaves - i;
-      leaf.style.transform = 'rotateY(0deg)';
-
-      var frontPage = mode === 'double' ? i * 2 : i;
-      var backPage = mode === 'double' ? i * 2 + 1 : -1;
-
-      var front = makeFace('front');
-      var back = makeFace('back');
-      leaf.appendChild(front.el);
-      leaf.appendChild(back.el);
-      leaf._front = front; leaf._back = back;
-      leaf._shadeF = front.shade; leaf._shadeB = back.shade;
-      leaf._frontPage = frontPage; leaf._backPage = backPage;
-
-      bookEl.appendChild(leaf);
-      leaves.push(leaf);
-    }
-    current = Math.min(current, totalLeaves);
-    // 恢复翻过的状态
-    for (var k = 0; k < current; k++) {
-      setAngle(leaves[k], -180);
-      leaves[k].style.zIndex = k + 1;
-    }
+    current = Math.min(current, maxCurrent());
     updateInfo();
     applyZoomLayout();
     ensureWindow();
@@ -603,19 +667,87 @@
     return { el: el, shade: shade, filled: false };
   }
 
-  /** 渲染当前位置附近的页面内容（懒加载窗口） */
-  function ensureWindow() {
-    var from = Math.max(0, current - 2), to = Math.min(totalLeaves - 1, current + 3);
-    for (var i = from; i <= to; i++) {
-      var leaf = leaves[i];
-      if (!leaf._front.filled) fillFace(leaf._front, leaf._frontPage);
-      if (mode === 'double' && leaf._backPage >= 0 && leaf._backPage < totalPages && !leaf._back.filled) {
-        fillFace(leaf._back, leaf._backPage);
-      }
-    }
+  /* ================= 虚拟窗口 ================= */
+  function winRange() {
+    return [Math.max(0, current - WIN_BACK), Math.min(totalLeaves - 1, current + WIN_FWD)];
   }
 
-  function fillFace(face, pageIdx) {
+  function createLeaf(i) {
+    var leaf = document.createElement('div');
+    leaf.className = 'leaf';
+    leaf.style.left = (mode === 'double' ? '50%' : '0');
+    leaf.style.width = leafW + 'px';
+    leaf.style.transformOrigin = 'left center';
+    leaf.style.zIndex = (i < current ? i + 1 : totalLeaves - i);
+    leaf.style.transform = 'rotateY(0deg)';
+    var frontPage = mode === 'double' ? i * 2 : i;
+    var backPage = mode === 'double' ? i * 2 + 1 : -1;
+    var front = makeFace('front'), back = makeFace('back');
+    leaf.appendChild(front.el);
+    leaf.appendChild(back.el);
+    leaf._front = front; leaf._back = back;
+    leaf._shadeF = front.shade; leaf._shadeB = back.shade;
+    leaf._frontPage = frontPage; leaf._backPage = backPage;
+    leaf._i = i;
+    bookEl.appendChild(leaf);
+    leaves[i] = leaf;
+    setAngle(leaf, i < current ? -180 : 0);
+    return leaf;
+  }
+
+  function recycleLeaf(i) {
+    var leaf = leaves[i];
+    if (!leaf) return;
+    [leaf._front, leaf._back].forEach(function (face) {
+      if (!face) return;
+      if (face.job) face.job.dead = true;
+      var cv = face.el.querySelector('canvas');
+      if (cv) { try { cv.width = 0; cv.height = 0; } catch (e) {} }
+      var kids = face.el.querySelectorAll('.page-pad, .pdf-holder');
+      for (var n = 0; n < kids.length; n++) {
+        if (kids[n].parentNode) kids[n].parentNode.removeChild(kids[n]);
+      }
+      face.filled = false; face.rendered = false;
+    });
+    if (leaf.parentNode) leaf.parentNode.removeChild(leaf);
+    delete leaves[i];
+  }
+
+  function recycleAll() {
+    var keys = Object.keys(leaves);
+    for (var n = 0; n < keys.length; n++) recycleLeaf(+keys[n]);
+  }
+
+  /** 只实例化当前位置附近的叶子；窗口外的 DOM 与 canvas 全部回收 */
+  function ensureWindow() {
+    if (!bookEl) return;
+    var r = winRange(), from = r[0], to = r[1];
+    var keys = Object.keys(leaves);
+    for (var n = 0; n < keys.length; n++) {
+      var idx = +keys[n];
+      if (idx < from || idx > to) recycleLeaf(idx);
+    }
+    var jobs = [];
+    for (var i = from; i <= to; i++) {
+      var leaf = leaves[i] || createLeaf(i);
+      if (!leaf._front.filled && leaf._frontPage >= 0 && leaf._frontPage < totalPages)
+        jobs.push({ face: leaf._front, idx: leaf._frontPage, pri: facePri(i, 'front') });
+      if (mode === 'double' && !leaf._back.filled && leaf._backPage >= 0 && leaf._backPage < totalPages)
+        jobs.push({ face: leaf._back, idx: leaf._backPage, pri: facePri(i, 'back') });
+    }
+    jobs.sort(function (a, b) { return a.pri - b.pri; });
+    jobs.forEach(function (j) { fillFace(j.face, j.idx, j.pri); });
+  }
+
+  function facePri(i, side) {
+    if (i === current && side === 'front') return 0;      // 右页：立即可见
+    if (i === current - 1 && side === 'back') return 1;  // 左页：立即可见
+    if (i === current && side === 'back') return 2;      // 翻页时露出的背面
+    if (i === current + 1 && side === 'front') return 3;
+    return 4 + Math.abs(i - current);
+  }
+
+  function fillFace(face, pageIdx, pri) {
     if (pageIdx < 0 || pageIdx >= totalPages) { face.filled = true; return; }
     face.filled = true;
     if (bookType === 'txt') {
@@ -624,12 +756,15 @@
       pad.innerHTML = '<div class="ptext">' + pages[pageIdx].html + '</div>' +
         '<div class="pnum">- ' + (pageIdx + 1) + ' -</div>';
       face.el.appendChild(pad);
+      face.rendered = true;
     } else {
       var holder = document.createElement('div');
       holder.className = 'pdf-holder';
       holder.innerHTML = '<div class="pdf-loading">渲染中…</div>';
       face.el.appendChild(holder);
-      renderPdfPage(pages[pageIdx].pdfNum, holder);
+      face._holder = holder;
+      face._num = pages[pageIdx].pdfNum;
+      queueRender(face._num, holder, face, pri == null ? 5 : pri);
     }
   }
 
@@ -648,32 +783,126 @@
     });
   }
 
-  function renderPdfPage(num, holder) {
-    if (rendering[num]) { rendering[num].then(function (cv) { mountCanvas(cv, holder); }); return; }
-    rendering[num] = pdfDoc.getPage(num).then(function (page) {
+  /* ================= PDF 渲染队列 ================= */
+  function invalidateRenders() {
+    RQ.gen++;
+    RQ.queue.forEach(function (j) { j.dead = true; });
+    RQ.queue.length = 0;
+    if (RQ.activeTask) {
+      try { RQ.activeTask.cancel(); } catch (e) {}
+      RQ.activeTask = null;
+    }
+  }
+
+  /** 探测服务端是否支持 HTTP Range（用于大文件分块加载） */
+  function probeRange(url) {
+    return fetch(url, { headers: { Range: 'bytes=0-1' } }).then(function (r) {
+      var ok = r.status === 206 || /bytes/i.test(r.headers.get('Accept-Ranges') || '');
+      try { if (r.body && r.body.cancel) r.body.cancel(); } catch (e) {}
+      return ok;
+    }).catch(function () { return false; });
+  }
+
+  function queueRender(num, holder, face, pri) {
+    for (var i = 0; i < RQ.queue.length; i++) {
+      if (RQ.queue[i].face === face) {
+        RQ.queue[i].pri = Math.min(RQ.queue[i].pri, pri);
+        return;
+      }
+    }
+    if (face.job && face.job.active) return;    // 该页正在渲染，不重复排队
+    var job = { num: num, holder: holder, face: face, pri: pri, gen: RQ.gen, dead: false, active: false };
+    face.job = job;
+    RQ.queue.push(job);
+    pump();
+  }
+
+  function pump() {
+    if (RQ.active >= RQ.MAX) return;
+    RQ.queue.sort(function (a, b) { return a.pri - b.pri; });
+    var job = null;
+    while (RQ.queue.length) {
+      var j = RQ.queue.shift();
+      if (j.dead || j.gen !== RQ.gen || !j.holder || !j.holder.isConnected) continue;
+      job = j; break;
+    }
+    if (!job) return;
+    RQ.active++;
+    job.active = true;
+    renderJob(job).then(done, done);
+    function done() { job.active = false; RQ.active--; pump(); }
+  }
+
+  function renderJob(job) {
+    var num = job.num, holder = job.holder, gen = job.gen;
+    var gp = pageCache[num] ? Promise.resolve(pageCache[num])
+      : pdfDoc.getPage(num).then(function (p) {
+          if (Object.keys(pageCache).length > 40) pageCache = {};
+          pageCache[num] = p;
+          return p;
+        });
+    return gp.then(function (page) {
+      if (job.dead || gen !== RQ.gen || !holder.isConnected) return;
       var boxW = holder.clientWidth || (leafW - 20);
       var boxH = holder.clientHeight || (leafH - 20);
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
       var v1 = page.getViewport({ scale: 1 });
-      var scale = Math.min(boxW / v1.width, boxH / v1.height) * dpr * zoom;
+      var fit = Math.min(boxW / v1.width, boxH / v1.height);
+      var scale = fit * dpr * zoom;
+      // 像素上限：超大页面 / 高倍缩放时不生成巨型位图，避免渲染卡顿与内存暴涨
+      var pixels = v1.width * v1.height * scale * scale;
+      if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);
       var viewport = page.getViewport({ scale: scale });
       var canvas = document.createElement('canvas');
-      canvas.width = viewport.width; canvas.height = viewport.height;
-      // CSS 尺寸=基础适配尺寸（整书缩放由 transform 统一完成），像素按 zoom 渲染保证清晰
-      canvas.style.width = (viewport.width / (dpr * zoom)) + 'px';
-      canvas.style.height = (viewport.height / (dpr * zoom)) + 'px';
-      return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise
-        .then(function () { return canvas; });
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      canvas.style.width = (v1.width * fit) + 'px';
+      canvas.style.height = (v1.height * fit) + 'px';
+      var task = page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport });
+      RQ.activeTask = task;
+      return task.promise.then(function () {
+        RQ.activeTask = null;
+        if (job.dead || gen !== RQ.gen || !holder.isConnected) {
+          canvas.width = 0; canvas.height = 0;
+          return;
+        }
+        mountCanvas(canvas, holder);
+        job.face.rendered = true;
+      });
+    }).catch(function (err) {
+      RQ.activeTask = null;
+      if (holder.isConnected && (!err || err.name !== 'RenderingCancelledException')) {
+        holder.innerHTML = '<div class="pdf-loading">此页渲染失败</div>';
+      }
     });
-    rendering[num].then(function (cv) { mountCanvas(cv, holder); });
   }
 
   function mountCanvas(canvas, holder) {
     if (!holder.isConnected) return;
+    var old = holder.querySelector('canvas');
+    if (old && old !== canvas) { try { old.width = 0; old.height = 0; } catch (e) {} }
     holder.innerHTML = '';
     canvas.style.maxWidth = '100%';
     canvas.style.maxHeight = '100%';
     holder.appendChild(canvas);
+  }
+
+  /** 缩放停手后：按新倍率补渲染窗口内页面（可见页优先，复用已有 holder，不重建 DOM） */
+  function refreshVisibleFaces() {
+    if (bookType !== 'pdf' || !pdfDoc) return;
+    var jobs = [];
+    Object.keys(leaves).forEach(function (k) {
+      var leaf = leaves[+k];
+      if (!leaf) return;
+      [['front', leaf._front], ['back', leaf._back]].forEach(function (pair) {
+        var face = pair[1];
+        if (!face || !face._holder || face._num == null) return;
+        jobs.push({ num: face._num, holder: face._holder, face: face,
+                    pri: facePri(leaf._i, pair[0]) - 10 });
+      });
+    });
+    jobs.sort(function (a, b) { return a.pri - b.pri; });
+    jobs.forEach(function (j) { queueRender(j.num, j.holder, j.face, j.pri); });
   }
 
   /* ================= TXT 分页 ================= */
@@ -816,8 +1045,7 @@
       if (bookType === 'txt') {
         rebuildTxt(txtAnchor());
       } else {
-        rendering = {};
-        buildBook();
+        buildBook();               // 内部会作废在途渲染并重建虚拟窗口
       }
     }, 350);
   });
@@ -837,18 +1065,152 @@
     jumpToPageIndex(keep);
   }
 
+  /** 直接定位到某个叶子：丢弃旧窗口，只重建新窗口（不为全书节点写样式） */
+  function setCurrent(target) {
+    current = Math.max(0, Math.min(maxCurrent(), target));
+    recycleAll();
+    updateInfo();
+    ensureWindow();
+  }
+
   function jumpToPageIndex(pageIdx) {
     // pageIdx 为 0 基页码；双页模式下偶数页（0 基奇数）是叶子背面，需多翻一片
     var target = mode === 'double' ? Math.floor((pageIdx + 1) / 2) : pageIdx;
-    target = Math.max(0, Math.min(totalLeaves, target));
-    for (var i = 0; i < totalLeaves; i++) {
-      var leaf = leaves[i];
-      if (i < target) { setAngle(leaf, -180); leaf.style.zIndex = i + 1; }
-      else { setAngle(leaf, 0); leaf.style.zIndex = totalLeaves - i; }
-    }
-    current = target;
-    updateInfo(); ensureWindow();
+    setCurrent(target);
   }
+
+  /* ================= 目录 / 书签 ================= */
+  function curPageNum() {
+    return mode === 'double' ? current * 2 + 1 : current + 1;
+  }
+
+  /** 从 TXT 已排好的页里提取章节标题 */
+  function txtToc() {
+    var out = [], tmp = document.createElement('div');
+    pages.forEach(function (pg, idx) {
+      var re = /<div class="chapter">([\s\S]*?)<\/div>/g, m;
+      while ((m = re.exec(pg.html || ''))) {
+        tmp.innerHTML = m[1];
+        out.push({ title: (tmp.textContent || '').trim(), page: idx + 1, depth: 0 });
+      }
+    });
+    return out;
+  }
+
+  function buildToc(items, depth, out) {
+    items.forEach(function (it) {
+      out.push({ title: (it.title || '').trim() || '（未命名）', depth: depth, dest: it.dest, url: it.url || '', page: 0 });
+      if (it.items && it.items.length && depth < 5) buildToc(it.items, depth + 1, out);
+    });
+  }
+
+  /** dest 可能是命名目标字符串或显式数组；解析出 1 基页码 */
+  function resolveTocPages(entries) {
+    var i = 0;
+    function step() {
+      if (i >= entries.length) return Promise.resolve();
+      var batch = entries.slice(i, i + 8);
+      i += 8;
+      return Promise.all(batch.map(function (e) {
+        if (e.url) return Promise.resolve();
+        var dest = e.dest, p;
+        if (typeof dest === 'string') {
+          p = pdfDoc.getDestination(dest).then(function (d) { return d && d[0]; });
+        } else if (dest && dest[0]) {
+          p = Promise.resolve(dest[0]);
+        } else { return Promise.resolve(); }
+        return p.then(function (ref) {
+          if (!ref) return;
+          return pdfDoc.getPageIndex(ref).then(function (idx) { e.page = idx + 1; });
+        }).catch(function () {});
+      })).then(step);
+    }
+    return step();
+  }
+
+  function showTocBtn(n) {
+    $('tocBtn').style.display = '';
+    $('tocCount').textContent = '· ' + n + ' 条';
+  }
+
+  function initToc() {
+    if (bookType === 'txt') {
+      tocData = txtToc();
+      if (tocData.length) showTocBtn(tocData.length);
+      return;
+    }
+    if (!pdfDoc || !pdfDoc.getOutline) return;
+    // 先只取书签结构（很轻），页码等用户打开目录时再解析，避免拖慢首屏
+    pdfDoc.getOutline().then(function (outline) {
+      if (!outline || !outline.length) return;
+      var entries = [];
+      buildToc(outline, 0, entries);
+      tocPending = entries;
+      showTocBtn(entries.length);
+    }).catch(function () {});
+  }
+
+  function renderToc() {
+    var list = $('tocList');
+    if (!tocData.length) { list.innerHTML = '<div class="toc-empty">本书未提供目录</div>'; return; }
+    var html = '';
+    tocData.forEach(function (e) {
+      var indent = 14 + Math.min(e.depth, 5) * 16;
+      html += '<button class="toc-item" type="button" data-page="' + (e.page || 0) +
+        '" data-url="' + esc(e.url || '') + '" style="padding-left:' + indent + 'px">' +
+        (e.depth ? '<span class="toc-arrow">└</span>' : '') +
+        '<span>' + esc(e.title) + '</span>' +
+        (e.page ? '<span class="toc-pg">' + e.page + '</span>' : '') +
+        '</button>';
+    });
+    list.innerHTML = html;
+    markTocActive();
+  }
+
+  function markTocActive() {
+    var items = $('tocList').querySelectorAll('.toc-item');
+    if (!items.length || !tocData.length) return;
+    var cur = curPageNum(), best = -1;
+    for (var i = 0; i < tocData.length; i++) {
+      if (tocData[i].page > 0 && tocData[i].page <= cur) best = i;
+      else if (tocData[i].page > cur) break;
+    }
+    for (var j = 0; j < items.length; j++) items[j].classList.toggle('active', j === best);
+  }
+
+  function openToc() {
+    if (tocPending) {
+      $('tocList').innerHTML = '<div class="toc-loading">正在解析目录页码…</div>';
+      var entries = tocPending; tocPending = null;
+      resolveTocPages(entries).then(function () {
+        tocData = entries.filter(function (e) { return e.page > 0 || e.url; });
+        renderToc();
+      });
+    } else {
+      renderToc();
+    }
+    $('tocMask').classList.add('show');
+    $('tocDrawer').classList.add('show');
+  }
+
+  function closeToc() {
+    $('tocMask').classList.remove('show');
+    $('tocDrawer').classList.remove('show');
+  }
+
+  $('tocBtn').addEventListener('click', function () {
+    if ($('tocDrawer').classList.contains('show')) closeToc(); else openToc();
+  });
+  $('tocClose').addEventListener('click', closeToc);
+  $('tocMask').addEventListener('click', closeToc);
+  $('tocList').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.toc-item') : null;
+    if (!btn) return;
+    var url = btn.getAttribute('data-url');
+    if (url) { window.open(url, '_blank', 'noopener'); return; }
+    var p = parseInt(btn.getAttribute('data-page'), 10);
+    if (p > 0) { closeToc(); jumpTo(p); }
+  });
 
   /* ================= 启动 ================= */
   overlayMsg.textContent = '正在获取书籍信息…';
@@ -879,7 +1241,24 @@
           });
       }
       return loadPdfJs().then(function () {
-        return window.pdfjsLib.getDocument(b.fileUrl).promise;
+        return probeRange(b.fileUrl);
+      }).then(function (canRange) {
+        // 大文件：服务端支持 Range 时仅按需分块下载，避免首屏把整本 PDF 拉完
+        var opts = canRange
+          ? { url: b.fileUrl, rangeChunkSize: 262144, disableAutoFetch: true }
+          : { url: b.fileUrl };
+        var task = window.pdfjsLib.getDocument(opts);
+        task.onProgress = function (d) {
+          if (d && d.total) {
+            overlayMsg.textContent = '正在加载 PDF… ' + Math.round(d.loaded / d.total * 100) + '%';
+          }
+        };
+        // 少数服务端对 Range 支持不完整时，自动回退为整体加载，保证一定能打开
+        return task.promise.catch(function (e) {
+          if (!canRange) throw e;
+          overlayMsg.textContent = '正在加载 PDF…';
+          return window.pdfjsLib.getDocument(b.fileUrl).promise;
+        });
       }).then(function (doc) {
         pdfDoc = doc;
         totalPages = doc.numPages;
@@ -892,6 +1271,7 @@
       $('jumpBox').style.display = 'flex';
       $('jumpTotal').textContent = '/ ' + totalPages;
       ready();
+      initToc();
     })
     .catch(function (err) {
       fail(err && err.message ? err.message : '加载失败');

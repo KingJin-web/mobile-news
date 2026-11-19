@@ -67,6 +67,7 @@
   <div class="toast" id="toast"></div>
 </div>
 <script src="/js/paper-files.js"></script>
+<script src="/js/upload-mask.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -154,17 +155,18 @@
     btn.disabled = true;
     btn.textContent = '发布中…';
 
-    fetch('/api/news', { method: 'POST', body: fd }).then(function (r) {
-      if (!r.ok) return r.json().then(function (e) { throw new Error(e.error || '发布失败'); });
-      return r.json();
-    }).then(function (n) {
-      showToast('发布成功，正在跳转…');
-      setTimeout(function () { location.href = '/detail.html?id=' + n.id; }, 800);
-    }).catch(function (err) {
-      showToast(err.message || '发布失败，请重试');
-      btn.disabled = false;
-      btn.textContent = '发 布';
-    });
+    window.UploadMask.request('/api/news', { method: 'POST', body: fd, title: '正在发布新闻…' })
+      .then(function (r) {
+        if (!r.ok) return r.json().then(function (e) { throw new Error(e.error || '发布失败'); });
+        return r.json();
+      }).then(function (n) {
+        showToast('发布成功，正在跳转…');
+        setTimeout(function () { location.href = '/detail.html?id=' + n.id; }, 800);
+      }).catch(function (err) {
+        showToast(err.message || '发布失败，请重试');
+        btn.disabled = false;
+        btn.textContent = '发 布';
+      });
   });
 })();
 </script>

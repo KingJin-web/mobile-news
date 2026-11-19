@@ -400,6 +400,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="/js/paper-files.js"></script>
+<script src="/js/upload-mask.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -665,10 +666,13 @@
     var f = $('edCover').files[0];
     if (f) fd.append('cover', f);
     edPaperFiles.forEach(function (file) { fd.append('paper', file, file.name); });
-    fetch('/api/news/' + editingId, { method: 'PUT', body: fd }).then(function (r) {
-      if (r.ok) { toast('保存成功'); closeEdit(); loadNews(state.page); }
-      else { r.json().then(function (e) { toast(e.error || '保存失败'); }).catch(function () { toast('保存失败'); }); }
-    });
+    var UM = window.UploadMask;
+    UM.request('/api/news/' + editingId, { method: 'PUT', body: fd, title: '正在保存修改…' })
+      .then(function (r) {
+        if (r.ok) { toast('保存成功'); closeEdit(); loadNews(state.page); }
+        else { r.json().then(function (e) { toast(e.error || '保存失败'); }).catch(function () { toast('保存失败'); }); }
+      })
+      .catch(function (e) { toast(e.message || '保存失败，请重试'); });
   });
 
   /* ---------- 发布 ---------- */
@@ -685,15 +689,18 @@
     var f = $('pubCover').files[0];
     if (f) fd.append('cover', f);
     pubPaperFiles.forEach(function (file) { fd.append('paper', file, file.name); });
-    fetch('/api/news', { method: 'POST', body: fd }).then(function (r) {
-      if (r.ok) {
-        toast('发布成功');
-        $('pubForm').reset();
-        pubPaperFiles = [];
-        renderPubPaperList();
-        loadCategories();
-      } else { r.json().then(function (e) { toast(e.error || '发布失败'); }).catch(function () { toast('发布失败'); }); }
-    });
+    var UM = window.UploadMask;
+    UM.request('/api/news', { method: 'POST', body: fd, title: '正在发布新闻…' })
+      .then(function (r) {
+        if (r.ok) {
+          toast('发布成功');
+          $('pubForm').reset();
+          pubPaperFiles = [];
+          renderPubPaperList();
+          loadCategories();
+        } else { r.json().then(function (e) { toast(e.error || '发布失败'); }).catch(function () { toast('发布失败'); }); }
+      })
+      .catch(function (e) { toast(e.message || '发布失败，请重试'); });
   });
 
   /* ---------- 图书管理 ---------- */
@@ -799,9 +806,15 @@
     btn.textContent = '上传中…';
     var url = editingBookId ? '/api/books/' + editingBookId : '/api/books';
     var method = editingBookId ? 'PUT' : 'POST';
-    fetch(url, { method: method, body: fd }).then(function (r) {
+    function resetBtn() {
       btn.disabled = false;
       btn.textContent = editingBookId ? '保存修改' : '上传';
+    }
+    window.UploadMask.request(url, {
+      method: method, body: fd,
+      title: editingBookId ? '正在保存图书…' : '正在上传图书…'
+    }).then(function (r) {
+      resetBtn();
       if (r.ok) {
         toast(editingBookId ? '保存成功' : '上传成功');
         closeBookModal();
@@ -810,10 +823,9 @@
         r.json().then(function (e2) { toast(e2.error || '操作失败'); })
           .catch(function () { toast('操作失败'); });
       }
-    }).catch(function () {
-      btn.disabled = false;
-      btn.textContent = editingBookId ? '保存修改' : '上传';
-      toast('网络错误，请重试');
+    }).catch(function (e) {
+      resetBtn();
+      toast(e.message || '网络错误，请重试');
     });
   });
 
